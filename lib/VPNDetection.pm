@@ -49,7 +49,7 @@ my %OPTIONS = map { $_ => 1 } qw(
 use constant NOT_NULL => 2;
 
 my $VPN_DETAIL = [fields => [
-    (map { [$_ => ['string']] } qw(provider provider_name confidence method)), [last_seen => ['date']],
+    (map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']],
 ]];
 my $CLASS_DETAIL = [fields => [(map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']]]];
 my $PROXY_DETAIL = [fields => [
@@ -121,7 +121,7 @@ our $LOOKUP = [fields => [
     (map { [$_ => ['boolean']] } qw(
         is_hosting is_relay is_tor is_cdn is_bot is_resproxy is_dcproxy is_mobproxy is_pubproxy
         is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
-        trial_expired cap_reached
+        cap_reached
     )),
     [vpn => $VPN_DETAIL],
     (map { [$_ => $CLASS_DETAIL] } qw(hosting relay tor cdn)), [bot => $BOT_DETAIL],
