@@ -7,6 +7,7 @@ use Cwd ();
 use Exporter 'import';
 use File::Basename ();
 use Mojo::UserAgent;
+use Scalar::Util ();
 use Test::More;
 use VPNDetection;
 
@@ -14,7 +15,7 @@ use VPNDetectionIntegration::Tiers qw(key_for observable_rungs);
 
 our @EXPORT_OK = qw(
     %MEMBERS @WEB_KEYS $WEB_SINCE PROBE STAGING STAGING_HOST installed_since
-    answer_for assert_served_by_tier assert_shape client_for ladder_skip
+    answer_for answer_of assert_served_by_tier assert_shape capped_error client_for ladder_skip
 );
 
 # The staging fixtures the test files share: one client per tier, one lookup per
@@ -32,7 +33,7 @@ use constant PROBE => '45.83.91.1';
 my @CLASS_KEYS = qw(provider provider_name confidence last_seen);
 my @PROXY_KEYS = qw(provider provider_name first_seen last_seen hits hits_days_pct providers_num);
 our %MEMBERS = (
-    vpn => { required => ['provider', 'provider_name', 'last_seen'], optional => ['confidence', 'method'] },
+    vpn => { required => ['provider', 'provider_name', 'last_seen'], optional => ['confidence'] },
     hosting => { required => \@CLASS_KEYS, optional => [] },
     relay => { required => \@CLASS_KEYS, optional => [] },
     tor => { required => \@CLASS_KEYS, optional => [] },
@@ -170,12 +171,36 @@ sub answer_for {
     my $client = client_for($rung, sub { push @facts, shift });
     # Reported rather than thrown: a lookup that dies takes the rest of the file
     # with it, and the exit status alone says nothing about which tier failed.
+    # A key past its organization's allowance gets the basics with cap_reached
+    # true, which raises quota_exceeded carrying them: that answer is read as the
+    # tier's, and the error kept to be asserted.
     my $result = eval { $client->lookup(PROBE) };
+    my $raised = capped_error($@);
+    $result = $raised->result if !$result && $raised;
     BAIL_OUT("looking " . PROBE . " up on the $rung->{tier} tier: $@") unless $result;
     my $carried = grep { $_->{carried_key} } @facts;
     return $ANSWERS{ $rung->{tier} } = {
-        rung => $rung, result => $result, carried_key => $carried ? 1 : 0,
+        rung => $rung, result => $result, raised => $raised, carried_key => $carried ? 1 : 0,
     };
+}
+
+# The quota_exceeded error a capped answer raises, or undef for anything else: a
+# value that is not one of the library's errors, and a 429's quota_exceeded, which
+# carries no answer.
+sub capped_error {
+    my ($error) = @_;
+    return undef unless Scalar::Util::blessed($error) && $error->isa('VPNDetection::Error');
+    return undef unless $error->kind eq 'quota_exceeded' && $error->result;
+    return $error;
+}
+
+# The answer a batch entry or lookup came to: a result, or the basics a capped
+# answer's error carries, undef for any other error.
+sub answer_of {
+    my ($entry) = @_;
+    return $entry if Scalar::Util::blessed($entry) && $entry->isa('VPNDetection::Result');
+    my $raised = capped_error($entry);
+    return $raised ? $raised->result : undef;
 }
 
 sub assert_served_by_tier {
@@ -188,7 +213,7 @@ sub assert_served_by_tier {
         # and every comparison the ladder makes against it is vacuous.
         is($fixture->{carried_key}, 1, "$tier: the key reached the wire");
     }
-    assert_shape($fixture->{result}, $tier);
+    assert_shape($fixture->{result}, $tier, $fixture);
 }
 
 # Holds on every plan: presence is the plan, the value is the answer.
@@ -197,18 +222,21 @@ sub assert_served_by_tier {
 # the positive half of the absent-versus-false contract: a field the plan DOES
 # include must survive the mapping, false and all.
 sub assert_shape {
-    my ($r, $tier) = @_;
+    my ($r, $tier, $fixture) = @_;
     my $raw = $r->raw;
     ok(defined $raw->{ip} && !ref $raw->{ip}, "$tier: ip is a string");
-    if ($raw->{trial_expired}) {
-        # A free key past its organization's full answers for the day gets the
-        # basics, which leave out is_vpn.
+    if ($raw->{cap_reached}) {
+        # A key past its organization's allowance gets the basics, which leave out
+        # is_vpn and the AS's type.
         ok(!exists $raw->{is_vpn}, "$tier: the basics leave out is_vpn");
         is($r->has('is_vpn'), 0, "$tier: so the plan does not carry it");
         is($r->is_vpn, undef, "$tier: and it reads as undef");
+        ok(!exists $r->asn->{type}, "$tier: and the AS has no type");
+        ok($fixture->{raised}, "$tier: the call raised quota_exceeded with it");
     } else {
-        ok(exists $raw->{is_vpn}, "$tier: is_vpn is served unless trial_expired is true");
+        ok(exists $raw->{is_vpn}, "$tier: is_vpn is served unless cap_reached is true");
         ok(defined $r->is_vpn, "$tier: and the client maps it");
+        ok(!$fixture->{raised}, "$tier: and the call raised nothing");
     }
 
     for my $name (sort keys %MEMBERS) {
