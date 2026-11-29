@@ -200,8 +200,16 @@ sub assert_shape {
     my ($r, $tier) = @_;
     my $raw = $r->raw;
     ok(defined $raw->{ip} && !ref $raw->{ip}, "$tier: ip is a string");
-    ok(exists $raw->{is_vpn}, "$tier: is_vpn is on every plan");
-    ok(defined $r->is_vpn, "$tier: and the client maps it");
+    if ($raw->{trial_expired}) {
+        # A free key past its organization's full answers for the day gets the
+        # basics, which leave out is_vpn.
+        ok(!exists $raw->{is_vpn}, "$tier: the basics leave out is_vpn");
+        is($r->has('is_vpn'), 0, "$tier: so the plan does not carry it");
+        is($r->is_vpn, undef, "$tier: and it reads as undef");
+    } else {
+        ok(exists $raw->{is_vpn}, "$tier: is_vpn is served unless trial_expired is true");
+        ok(defined $r->is_vpn, "$tier: and the client maps it");
+    }
 
     for my $name (sort keys %MEMBERS) {
         my $flag = "is_$name";

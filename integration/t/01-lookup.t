@@ -9,15 +9,16 @@ use VPNDetection;
 use VPNDetectionIntegration::Staging qw(
     %MEMBERS $WEB_SINCE PROBE STAGING answer_for assert_served_by_tier client_for installed_since ladder_skip
 );
-use VPNDetectionIntegration::Tiers qw(@RUNGS observable_rungs paid_rung skip_for trial_rung unauth_rung);
+use VPNDetectionIntegration::Tiers qw(@RUNGS observable_rungs paid_rung skip_for free_rung unauth_rung);
 
 # The published distribution looking addresses up against the staging API.
 #
 # Nothing here pins a field COUNT. The tiers are asserted as a RELATION, each one
 # serving a superset of the tier below it, so a pricing change stays a pricing
 # change instead of arriving as a red SDK build. What a served answer must
-# satisfy on every tier: ip and is_vpn always; a served flag reads as 0 or 1
-# rather than undef; a field a higher tier serves is ABSENT on a lower one rather
+# satisfy on every tier: ip always, and is_vpn unless a free key's answer is past
+# its organization's full answers for the day, which says so with trial_expired; a
+# served flag reads as 0 or 1 rather than undef; a field a higher tier serves is ABSENT on a lower one rather
 # than false; a populated detail object carries its documented keys; an empty one
 # means its flag is false.
 
@@ -27,7 +28,7 @@ subtest 'a lookup without a key answers ip and is_vpn at the least' => sub {
     is($fixture->{result}->raw->{ip}, PROBE, 'the wire answered about the address asked for');
     ok(exists $fixture->{result}->raw->{is_vpn}, 'and carries is_vpn');
     assert_served_by_tier($fixture);
-    # A paid plan's members, which Unlimited's answer may carry or not: served, each
+    # A paid plan's members, which a free answer may carry or not: served, each
     # reads as served, and absent it reads as undef and never as a false.
     my $result = $fixture->{result};
     like($result->is_bot // 'absent', qr/\A(?:[01]|absent)\z/, 'is_bot reads 0, 1 or absent');
@@ -56,11 +57,18 @@ subtest 'each tier serves a superset of the tier below' => sub {
     for my $rung (observable_rungs()) {
         # trial_expired marks a free-plan key's answers, and no other: it is not
         # a field a tier serves.
-        my @fields = sort grep { $_ ne 'trial_expired' } keys %{ answer_for($rung)->{result}->raw };
+        my $raw = answer_for($rung)->{result}->raw;
+        my @fields = sort grep { $_ ne 'trial_expired' } keys %$raw;
         note("$rung->{tier}: " . scalar(@fields) . ' fields');
         if ($below) {
             my %served = map { $_ => 1 } @fields;
             for my $field (@{ $below->{fields} }) {
+                # The basics a free key answers past the day's full answers leave
+                # out is_vpn, which every other rung serves.
+                if ($field eq 'is_vpn' && $raw->{trial_expired}) {
+                    ok(!$served{$field}, "$rung->{tier} leaves out $field, past the day's full answers");
+                    next;
+                }
                 ok($served{$field}, "$rung->{tier} keeps $field, which $below->{tier} serves");
             }
             # Without this a run in which every key resolved to the same plan
@@ -70,26 +78,32 @@ subtest 'each tier serves a superset of the tier below' => sub {
                     "$rung->{tier} answers more fields than $below->{tier}");
             }
         }
-        $below = { tier => $rung->{tier}, fields => \@fields } unless $rung->{tier} eq 'trial';
+        $below = { tier => $rung->{tier}, fields => \@fields } unless $rung->{tier} eq 'free';
     }
 };
 
-subtest "a free-plan key's answer is a paid one or Unlimited's, and says which" => sub {
-    plan skip_all => skip_for(trial_rung()) if skip_for(trial_rung());
+subtest "a free-plan key's answer has every field or the basics, and says which" => sub {
+    plan skip_all => skip_for(free_rung()) if skip_for(free_rung());
 
-    my $raw = answer_for(trial_rung())->{result}->raw;
+    my $result = answer_for(free_rung())->{result};
+    my $raw = $result->raw;
 
     ok(exists $raw->{trial_expired}, 'a free-plan key answers trial_expired');
-    # Answered in full while the organization's trial lasts, and as Unlimited's
-    # after: which half a run sees depends on when it runs.
+    # Answered in full for the organization's first lookups each UTC day, and as
+    # the basics after, which leave out is_vpn: which half a run sees depends on
+    # how many lookups the other runs have made that day.
     is(exists $raw->{is_hosting} ? 1 : 0, $raw->{trial_expired} ? 0 : 1,
-        'is_hosting is served exactly while the trial lasts');
+        'is_hosting is served exactly while the day\'s full answers last');
+    is(exists $raw->{is_vpn} ? 1 : 0, $raw->{trial_expired} ? 0 : 1,
+        'and so is is_vpn');
+    is($result->has('is_vpn'), exists $raw->{is_vpn} ? 1 : 0, 'which the reader reports as it was served');
+    is($result->is_vpn, undef, 'and reads as undef when left out') if $raw->{trial_expired};
 };
 
 subtest "a free-plan key's batch of two is refused as a bad request, once" => sub {
-    plan skip_all => skip_for(trial_rung()) if skip_for(trial_rung());
+    plan skip_all => skip_for(free_rung()) if skip_for(free_rung());
     my @paths;
-    my $client = client_for(trial_rung(), sub { push @paths, shift->{path} });
+    my $client = client_for(free_rung(), sub { push @paths, shift->{path} });
 
     my $answers = $client->lookup_batch([PROBE, '8.8.8.8']);
 
@@ -104,12 +118,12 @@ subtest "a free-plan key's batch of two is refused as a bad request, once" => su
 };
 
 subtest "a free-plan key's batch of one is answered" => sub {
-    plan skip_all => skip_for(trial_rung()) if skip_for(trial_rung());
+    plan skip_all => skip_for(free_rung()) if skip_for(free_rung());
 
-    my $answer = client_for(trial_rung())->lookup_batch([PROBE])->{+PROBE};
+    my $answer = client_for(free_rung())->lookup_batch([PROBE])->{+PROBE};
 
     isa_ok($answer, 'VPNDetection::Result', PROBE);
-    ok(exists $answer->raw->{trial_expired}, 'and says whether the trial is spent');
+    ok(exists $answer->raw->{trial_expired}, 'and says whether the day\'s full answers are spent');
 };
 
 subtest 'a field a higher tier serves is absent on a lower one, never false' => sub {

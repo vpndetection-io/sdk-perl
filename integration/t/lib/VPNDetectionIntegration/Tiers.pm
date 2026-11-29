@@ -5,7 +5,7 @@ use warnings;
 
 use Exporter 'import';
 
-our @EXPORT_OK = qw(@RUNGS unauth_rung trial_rung paid_rung max_rung key_for skip_for observable_rungs);
+our @EXPORT_OK = qw(@RUNGS unauth_rung free_rung paid_rung max_rung key_for skip_for observable_rungs);
 
 # Which plan tiers this run can observe, and the secret each one needs.
 #
@@ -22,9 +22,9 @@ our @EXPORT_OK = qw(@RUNGS unauth_rung trial_rung paid_rung max_rung key_for ski
 # Ascending, one rung per plan tier. `widens` is what the rung promises against
 # whichever observable rung sits below it: the first paid tier serves strictly
 # more than no key; every paid plan answers the same fields, so a higher paid
-# tier only keeps what the one under it serves. The trial rung's key is on the
-# free plan: its answer is a paid one while its organization's trial of every
-# field lasts, and Unlimited's after, so it promises nothing and is never the
+# tier only keeps what the one under it serves. The free rung's key is on the
+# free plan: its answer has every field while its organization's full answers for
+# the UTC day last, and the basics after, so it promises nothing and is never the
 # rung a later one is compared against.
 #
 # Field COUNTS are deliberately absent. Pinning "starter answers seven fields"
@@ -32,7 +32,7 @@ our @EXPORT_OK = qw(@RUNGS unauth_rung trial_rung paid_rung max_rung key_for ski
 # what the client actually has to keep.
 our @RUNGS = (
     { tier => 'unauth', secret => undef, widens => 0 },
-    { tier => 'trial', secret => 'VPNDETECTION_STAGING_KEY_FREE', widens => 0 },
+    { tier => 'free', secret => 'VPNDETECTION_STAGING_KEY_FREE', widens => 0 },
     { tier => 'starter', secret => 'VPNDETECTION_STAGING_KEY_STARTER', widens => 1 },
     { tier => 'scale', secret => 'VPNDETECTION_STAGING_KEY_SCALE', widens => 0 },
     { tier => 'max', secret => 'VPNDETECTION_STAGING_KEY_MAX', widens => 0 },
@@ -42,7 +42,7 @@ sub unauth_rung {
     return $RUNGS[0];
 }
 
-sub trial_rung {
+sub free_rung {
     return $RUNGS[1];
 }
 
