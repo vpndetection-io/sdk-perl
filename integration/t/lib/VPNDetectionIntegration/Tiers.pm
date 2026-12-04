@@ -23,9 +23,9 @@ our @EXPORT_OK = qw(@RUNGS unauth_rung free_rung paid_rung max_rung key_for skip
 # whichever observable rung sits below it: the first paid tier serves strictly
 # more than no key; every paid plan answers the same fields, so a higher paid
 # tier only keeps what the one under it serves. The free rung's key is on the
-# free plan: its answer has every field while its organization's full answers for
-# the UTC day last, and the basics after, so it promises nothing and is never the
-# rung a later one is compared against.
+# free plan: its answer is the core answer on its organization's quota, and a 429
+# once the quota is spent, so it promises nothing and is never the rung a later
+# one is compared against.
 #
 # Field COUNTS are deliberately absent. Pinning "starter answers seven fields"
 # turns a pricing change into a red SDK build; the relation between the tiers is

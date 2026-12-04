@@ -7,21 +7,21 @@ use Mojo::UserAgent;
 use Test::More;
 use VPNDetection;
 use VPNDetectionIntegration::Staging qw(
-    %MEMBERS $WEB_SINCE PROBE STAGING answer_for answer_of assert_served_by_tier capped_error client_for
-    installed_since ladder_skip
+    %MEMBERS $WEB_SINCE PROBE STAGING answer_for answer_of answered_rungs assert_served_by_tier client_for
+    installed_since ladder_skip spent_quota
 );
-use VPNDetectionIntegration::Tiers qw(@RUNGS observable_rungs paid_rung skip_for free_rung unauth_rung);
+use VPNDetectionIntegration::Tiers qw(@RUNGS paid_rung skip_for free_rung unauth_rung);
 
 # The published distribution looking addresses up against the staging API.
 #
 # Nothing here pins a field COUNT. The tiers are asserted as a RELATION, each one
 # serving a superset of the tier below it, so a pricing change stays a pricing
 # change instead of arriving as a red SDK build. What a served answer must
-# satisfy on every tier: ip always, and is_vpn unless the answer is a key's past its
-# organization's allowance, which says so with cap_reached and raises quota_exceeded
-# carrying the basics; a served flag reads as 0 or 1 rather than undef; a field a higher tier serves is ABSENT on a lower one rather
-# than false; a populated detail object carries its documented keys; an empty one
-# means its flag is false.
+# satisfy on every tier: ip and is_vpn always; a served flag reads as 0 or 1 rather
+# than undef; a field a higher tier serves is ABSENT on a lower one rather than
+# false; a populated detail object carries its documented keys; an empty one means
+# its flag is false. A key whose organization has spent its quota is refused with
+# a 429, raised as quota_exceeded: that tier is skipped by name.
 
 subtest 'a lookup without a key answers ip and is_vpn at the least' => sub {
     my $fixture = answer_for(unauth_rung());
@@ -47,7 +47,12 @@ subtest 'a key reaches the wire and its answer keeps its shape' => sub {
     my @observable = grep { !skip_for($_) } @keyed;
     plan skip_all => 'no staging key is set, so no keyed tier can be exercised' unless @observable;
 
-    assert_served_by_tier(answer_for($_)) for @observable;
+    my @answered = answered_rungs();
+    note("skipped $_->{tier}: its organization has spent its quota")
+        for grep { answer_for($_)->{spent} } @observable;
+    plan skip_all => 'every keyed tier has spent its quota' unless grep { defined $_->{secret} } @answered;
+
+    assert_served_by_tier(answer_for($_)) for grep { defined $_->{secret} } @answered;
 };
 
 subtest 'each tier serves a superset of the tier below' => sub {
@@ -55,7 +60,7 @@ subtest 'each tier serves a superset of the tier below' => sub {
     plan skip_all => $skip if $skip;
 
     my $below;
-    for my $rung (observable_rungs()) {
+    for my $rung (answered_rungs()) {
         # cap_reached marks every key's answers: it is not a field a tier serves.
         my $raw = answer_for($rung)->{result}->raw;
         my @fields = sort grep { $_ ne 'cap_reached' } keys %$raw;
@@ -63,12 +68,6 @@ subtest 'each tier serves a superset of the tier below' => sub {
         if ($below) {
             my %served = map { $_ => 1 } @fields;
             for my $field (@{ $below->{fields} }) {
-                # The basics a key answers past its organization's allowance leave
-                # out is_vpn, which every other rung serves.
-                if ($field eq 'is_vpn' && $raw->{cap_reached}) {
-                    ok(!$served{$field}, "$rung->{tier} leaves out $field, past the allowance");
-                    next;
-                }
                 ok($served{$field}, "$rung->{tier} keeps $field, which $below->{tier} serves");
             }
             # Without this a run in which every key resolved to the same plan
@@ -82,34 +81,25 @@ subtest 'each tier serves a superset of the tier below' => sub {
     }
 };
 
-subtest "a free-plan key's answer has every field or raises with the basics, and says which" => sub {
+subtest "a free-plan key answers the core answer, and no paid field" => sub {
     plan skip_all => skip_for(free_rung()) if skip_for(free_rung());
 
-    # Answered in full for the organization's first lookups each UTC day, and as
-    # the basics after, which raise quota_exceeded carrying them: which half a run
-    # sees depends on how many lookups the other runs have made that day.
     my $fixture = answer_for(free_rung());
+    plan skip_all => "the free key's organization has spent its quota" if $fixture->{spent};
     my $result = $fixture->{result};
     my $raw = $result->raw;
 
     ok(exists $raw->{cap_reached}, 'a free-plan key answers cap_reached');
-    if ($fixture->{raised}) {
-        my $error = $fixture->{raised};
-        is($raw->{cap_reached} ? 1 : 0, 1, 'a raised quota_exceeded carries an answer with cap_reached true');
-        is($error->kind, 'quota_exceeded', 'the call raised quota_exceeded');
-        is($error->status, 200, 'with the answer\'s status');
-        ok(!$error->retryable, 'which is not retryable');
-        is($error->message, "the organization's lookups with every field are used; this answer has the basics",
-            'saying the answer has the basics');
-    } else {
-        is($raw->{cap_reached} ? 1 : 0, 0, 'a full answer has cap_reached false');
+    is($raw->{cap_reached} ? 1 : 0, 0, 'which is false');
+    ok(exists $raw->{is_vpn}, 'is_vpn is served');
+    is($result->has('is_vpn'), 1, 'which the reader reports as it was served');
+    ok(defined $result->is_vpn, 'and maps');
+    for my $paid (qw(is_hosting is_bot is_cdn company abuse)) {
+        ok(!exists $raw->{$paid}, "$paid is a paid field, so the free plan leaves it out");
+        is($result->has($paid), 0, "and the reader reports $paid as absent");
+        is($result->$paid, undef, "reading as undef rather than false");
     }
-    is(exists $raw->{is_hosting} ? 1 : 0, $raw->{cap_reached} ? 0 : 1,
-        'is_hosting is served exactly while the day\'s full answers last');
-    is(exists $raw->{is_vpn} ? 1 : 0, $raw->{cap_reached} ? 0 : 1,
-        'and so is is_vpn');
-    is($result->has('is_vpn'), exists $raw->{is_vpn} ? 1 : 0, 'which the reader reports as it was served');
-    is($result->is_vpn, undef, 'and reads as undef when left out') if $raw->{cap_reached};
+    ok(!exists $result->asn->{type}, "and the AS has no type");
 };
 
 subtest "a free-plan key's batch of two is refused as a bad request, once" => sub {
@@ -134,18 +124,19 @@ subtest "a free-plan key's batch of one is answered" => sub {
 
     my $entry = client_for(free_rung())->lookup_batch([PROBE])->{+PROBE};
 
-    # Past the allowance the entry is the quota_exceeded error carrying the basics.
+    # Past the quota the entry is the quota_exceeded error of the 429.
+    plan skip_all => "the free key's organization has spent its quota" if spent_quota($entry);
     my $answer = answer_of($entry);
-    ok($answer, PROBE . ' is a result, or a quota_exceeded carrying one') or return diag("$entry");
-    ok(exists $answer->raw->{cap_reached}, 'and says whether the day\'s full answers are spent');
-    is(capped_error($entry) ? 1 : 0, $answer->raw->{cap_reached} ? 1 : 0, 'an error exactly when it is');
+    ok($answer, PROBE . ' is a result') or return diag("$entry");
+    ok(exists $answer->raw->{cap_reached}, 'which says cap_reached');
+    is($answer->raw->{cap_reached} ? 1 : 0, 0, 'false');
 };
 
 subtest 'a field a higher tier serves is absent on a lower one, never false' => sub {
     my $skip = ladder_skip();
     plan skip_all => $skip if $skip;
 
-    my @rungs = observable_rungs();
+    my @rungs = answered_rungs();
     my @fixtures = map { answer_for($_) } @rungs;
     my $compared = 0;
 
@@ -182,8 +173,8 @@ subtest "Googlebot's own address and user agent is a verified bot" => sub {
     my $agent = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
     my $result = eval { client_for(paid_rung())->lookup('66.249.66.1', user_agent => $agent) };
-    BAIL_OUT("looking 66.249.66.1 up with Googlebot's user agent: $@") unless $result || capped_error($@);
-    plan skip_all => 'the paid key is past its allowance, so the answer has the basics' unless $result;
+    BAIL_OUT("looking 66.249.66.1 up with Googlebot's user agent: $@") unless $result || spent_quota($@);
+    plan skip_all => "the paid key's organization has spent its quota" unless $result;
 
     is($result->is_bot, 1, 'the address is a bot');
     is($result->has('user_agent'), 1, 'the answer carries user_agent');
@@ -251,8 +242,8 @@ subtest 'a batch collapses duplicates and keeps bogons off the wire' => sub {
     ok($carried, 'the paid key reached the wire');
     is($answers->{'10.0.0.1'}->is_bogon, 1, 'the private address was answered locally');
     for my $ip (PROBE, '8.8.8.8') {
-        # An entry past the key's allowance is the quota_exceeded error with the basics.
-        ok(answer_of($answers->{$ip}), "$ip is a result, or a quota_exceeded carrying one");
+        # An entry past the key's quota is the quota_exceeded error of a 429.
+        ok(answer_of($answers->{$ip}) || spent_quota($answers->{$ip}), "$ip is a result, or a spent quota");
     }
 };
 

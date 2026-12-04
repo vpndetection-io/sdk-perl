@@ -219,9 +219,9 @@ sub is_bogon {
 }
 
 # Classify one address. A bogon is answered locally and never reaches the
-# network; everything else is served, then cached for this client. An answer past
-# the organization's allowance, carrying cap_reached true, raises quota_exceeded
-# with that answer as its result, fresh or from the cache.
+# network; everything else is served, then cached for this client. An answer
+# whose cap_reached is true raises quota_exceeded with that answer as its
+# result, fresh or from the cache.
 sub lookup {
     my $self = shift;
     $self->_assert_blocking_ok('lookup');
@@ -286,8 +286,8 @@ sub lookup_p {
     );
 }
 
-# The error a capped answer raises, or undef for one within the allowance: only
-# cap_reached true is capped, so false, null, absent and a bogon's answer are not.
+# The error a capped answer raises, or undef for any other: only a true
+# cap_reached is capped, so false, null, absent and a bogon's answer are not.
 sub _capped {
     my ($result) = @_;
     return $result->cap_reached ? VPNDetection::Error->capped($result) : undef;
@@ -852,7 +852,7 @@ sub _wait {
 
 # Checked BEFORE the promise is built, not after: Mojo::UserAgent starts a
 # transaction as soon as it is created, so croaking later would still have spent
-# a request from the caller's allowance.
+# a request from the caller's quota.
 sub _assert_blocking_ok {
     my ($self, $method) = @_;
     return unless Mojo::IOLoop->is_running;
@@ -906,7 +906,7 @@ VPNDetection - the official Perl client for the VPNDetection API
 
     use VPNDetection;
 
-    my $client = VPNDetection->new;
+    my $client = VPNDetection->new(api_key => $ENV{VPNDETECTION_API_KEY});
     my $result = $client->lookup('45.83.91.1');
 
     say 'VPN' if $result->is_vpn;
@@ -916,10 +916,11 @@ VPNDetection - the official Perl client for the VPNDetection API
 Classifies an IP address as VPN infrastructure, a residential, datacenter or
 mobile proxy, a Tor node, a hosting provider, a CDN or a privacy relay.
 
-Which fields come back is decided by the plan behind your key. An absent field
-means "not in your plan" and is B<not> the same as false; see
-L<VPNDetection::Result/ABSENT IS NOT FALSE>, which is the one thing to read
-before writing an C<if>.
+Which fields come back is decided by the plan behind your key: a free key
+answers the core answer on its organization's quota, and the Data plan answers
+every field. An absent field means "not in your plan" and is B<not> the same as
+false; see L<VPNDetection::Result/ABSENT IS NOT FALSE>, which is the one thing to
+read before writing an C<if>.
 
 =head1 METHODS
 
@@ -931,15 +932,14 @@ before writing an C<if>.
 
 =item api_key
 
-Your API key. Lookups need no API key to try: the free plan answers each
-address's first lookups of the day without one, with C<ip>, C<is_vpn>, the Tor
-and relay members, C<location> and C<asn>. A free API key answers your
-organization's first lookups each day with every field, and the basics with no
-cap. The Data plan answers every field on every lookup, and a batch needs a paid
-plan. An empty or blank key is the same as none, and
-sends no C<Authorization> header. The key is trimmed, so one read from
-a file with its newline works; a key still holding a control character, or a
-character past U+00FF, croaks here.
+Your API key, from the L<console|https://app.vpndetection.io>. A free key
+answers the core answer on its organization's quota: C<ip>, C<is_vpn>, the Tor
+and relay members, C<is_anycast>, C<hostname>, country-level C<location> and
+C<asn>. Past the quota, each lookup raises C<quota_exceeded> until the quota
+resets. The Data plan answers every field, and a batch needs a paid plan. An
+empty or blank key sends no C<Authorization> header. The key is trimmed, so one
+read from a file with its newline works; a key still holding a control
+character, or a character past U+00FF, croaks here.
 
 =item base_url
 
@@ -999,7 +999,7 @@ C<user_agent> is the C<User-Agent> header of the request you are deciding on:
     my $result = $client->lookup($ip, user_agent => $ua_header);
     $result->user_agent->{verdict};   # verified, spoofed, unverifiable or not_bot
 
-With every field, on a paid plan or a free key's full answers, the answer then carries
+On the Data plan the answer then carries
 L<VPNDetection::Result/user_agent>: the agent it names, and whether this address
 bears that out. An empty one is none, and one longer than 1024 characters is sent
 whole, since the API reads its first 1024. An answer to an agent is cached apart
@@ -1015,8 +1015,9 @@ L<VPNDetection::Result>. It takes C<retries>, C<timeout> and C<user_agent>, as
 C<lookup> does.
 
 The same answer C<lookup> would give for that address, at the same cost against
-your allowance. The address is the one our edge observed, so a call made through
-a proxy or a VPN reports the exit it left through - usually the point of asking.
+your organization's quota. The address is the one our edge observed, so a call
+made through a proxy or a VPN reports the exit it left through - usually the
+point of asking.
 
 Deliberately B<not cached>. The cache is keyed by address, and which address this
 is IS the question: a machine that moves between networks would otherwise be told
@@ -1036,14 +1037,12 @@ Named for what it answers rather than C<me>, which sits one letter from C<my_ip>
 and means something quite different: one is which address you are calling FROM,
 the other is what the key you are calling WITH may spend.
 
-Unlike a lookup there is no useful unauthenticated answer, so a client built
-without an API key gets an unauthorized error rather than a partial one.
+This call needs an API key: without one it dies with an C<unauthorized> error.
 
-Usage counts against the allowance window - on a paid plan the anniversary of
-the subscription, not the calendar month and not the billing period, and on a
-free plan the UTC day's lookups answered with every field - and it is the same
-number a lookup is gated on.
-C<hard_limit> is C<undef> when we never stop serving, which is not the same as a
+Usage counts against your organization's quota, from C<window_start> to
+C<window_end>, and it is the same number a lookup is gated on. C<hard_limit> is
+where answers stop (on the free plan, the quota); C<undef> means never, the
+normal state of a paid plan with no overage cap, which is not the same as a
 limit of zero.
 
 Deliberately B<not cached>: the whole point is what has been spent, and a cached
@@ -1068,12 +1067,11 @@ for each one:
 An address with none, or an empty one, is looked up plainly. Where two spellings
 of one IPv4-mapped address carry different agents, the first listed is sent.
 
-There is no cap on how many addresses one call takes: everything not answered
-locally goes out in chunks of up to 1000, the most one request carries. The batch
-endpoint needs a paid plan: without a key every address in a request of two
-or more carries an C<unauthorized> L<VPNDetection::Error>, and a free-plan
-key's request of two or more a C<bad_request> one (HTTP 402). A request of
-one address is answered as its lookup would be.
+One call takes any number of addresses: everything not answered locally goes
+out in chunks of up to 1000, the most one request carries. The batch endpoint
+needs a paid plan: a free-plan key's request of two or more addresses gives each
+a C<bad_request> L<VPNDetection::Error> (HTTP 402). A request of one address is
+answered as its lookup would be.
 
 Perl hashes have no insertion order, so iterate your own list if order matters:
 

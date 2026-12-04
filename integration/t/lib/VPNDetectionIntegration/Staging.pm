@@ -15,7 +15,7 @@ use VPNDetectionIntegration::Tiers qw(key_for observable_rungs);
 
 our @EXPORT_OK = qw(
     %MEMBERS @WEB_KEYS $WEB_SINCE PROBE STAGING STAGING_HOST installed_since
-    answer_for answer_of assert_served_by_tier assert_shape capped_error client_for ladder_skip
+    answer_for answer_of answered_rungs assert_served_by_tier assert_shape client_for ladder_skip spent_quota
 );
 
 # The staging fixtures the test files share: one client per tier, one lookup per
@@ -171,36 +171,38 @@ sub answer_for {
     my $client = client_for($rung, sub { push @facts, shift });
     # Reported rather than thrown: a lookup that dies takes the rest of the file
     # with it, and the exit status alone says nothing about which tier failed.
-    # A key past its organization's allowance gets the basics with cap_reached
-    # true, which raises quota_exceeded carrying them: that answer is read as the
-    # tier's, and the error kept to be asserted.
+    # A key whose organization has spent its quota is refused with a 429 and no
+    # answer, which raises quota_exceeded: kept as the tier's `spent`, so what
+    # reads an answer skips that tier by name. Only a keyed tier can be spent.
     my $result = eval { $client->lookup(PROBE) };
-    my $raised = capped_error($@);
-    $result = $raised->result if !$result && $raised;
-    BAIL_OUT("looking " . PROBE . " up on the $rung->{tier} tier: $@") unless $result;
+    my $error = $@;
+    my $spent = defined $rung->{secret} ? spent_quota($error) : undef;
+    BAIL_OUT("looking " . PROBE . " up on the $rung->{tier} tier: $error") unless $result || $spent;
     my $carried = grep { $_->{carried_key} } @facts;
     return $ANSWERS{ $rung->{tier} } = {
-        rung => $rung, result => $result, raised => $raised, carried_key => $carried ? 1 : 0,
+        rung => $rung, result => $result, spent => $spent, carried_key => $carried ? 1 : 0,
     };
 }
 
-# The quota_exceeded error a capped answer raises, or undef for anything else: a
-# value that is not one of the library's errors, and a 429's quota_exceeded, which
-# carries no answer.
-sub capped_error {
+# The quota_exceeded error a spent quota raises, or undef for anything else: a
+# value that is not one of the library's errors, and a quota_exceeded carrying an
+# answer.
+sub spent_quota {
     my ($error) = @_;
     return undef unless Scalar::Util::blessed($error) && $error->isa('VPNDetection::Error');
-    return undef unless $error->kind eq 'quota_exceeded' && $error->result;
+    return undef unless $error->kind eq 'quota_exceeded' && !$error->result;
     return $error;
 }
 
-# The answer a batch entry or lookup came to: a result, or the basics a capped
-# answer's error carries, undef for any other error.
+# The answer a batch entry or lookup came to: a result, undef for any error.
 sub answer_of {
     my ($entry) = @_;
-    return $entry if Scalar::Util::blessed($entry) && $entry->isa('VPNDetection::Result');
-    my $raised = capped_error($entry);
-    return $raised ? $raised->result : undef;
+    return Scalar::Util::blessed($entry) && $entry->isa('VPNDetection::Result') ? $entry : undef;
+}
+
+# The tiers this run can observe whose organizations still have quota to answer.
+sub answered_rungs {
+    return grep { answer_for($_)->{result} } observable_rungs();
 }
 
 sub assert_served_by_tier {
@@ -213,7 +215,7 @@ sub assert_served_by_tier {
         # and every comparison the ladder makes against it is vacuous.
         is($fixture->{carried_key}, 1, "$tier: the key reached the wire");
     }
-    assert_shape($fixture->{result}, $tier, $fixture);
+    assert_shape($fixture->{result}, $tier);
 }
 
 # Holds on every plan: presence is the plan, the value is the answer.
@@ -222,22 +224,11 @@ sub assert_served_by_tier {
 # the positive half of the absent-versus-false contract: a field the plan DOES
 # include must survive the mapping, false and all.
 sub assert_shape {
-    my ($r, $tier, $fixture) = @_;
+    my ($r, $tier) = @_;
     my $raw = $r->raw;
     ok(defined $raw->{ip} && !ref $raw->{ip}, "$tier: ip is a string");
-    if ($raw->{cap_reached}) {
-        # A key past its organization's allowance gets the basics, which leave out
-        # is_vpn and the AS's type.
-        ok(!exists $raw->{is_vpn}, "$tier: the basics leave out is_vpn");
-        is($r->has('is_vpn'), 0, "$tier: so the plan does not carry it");
-        is($r->is_vpn, undef, "$tier: and it reads as undef");
-        ok(!exists $r->asn->{type}, "$tier: and the AS has no type");
-        ok($fixture->{raised}, "$tier: the call raised quota_exceeded with it");
-    } else {
-        ok(exists $raw->{is_vpn}, "$tier: is_vpn is served unless cap_reached is true");
-        ok(defined $r->is_vpn, "$tier: and the client maps it");
-        ok(!$fixture->{raised}, "$tier: and the call raised nothing");
-    }
+    ok(exists $raw->{is_vpn}, "$tier: is_vpn is served");
+    ok(defined $r->is_vpn, "$tier: and the client maps it");
 
     for my $name (sort keys %MEMBERS) {
         my $flag = "is_$name";
@@ -295,10 +286,11 @@ sub assert_detail {
 }
 
 # The ladder needs two rungs to say anything. The unauthenticated one is always
-# there, so this only fires when no tier secret at all is configured.
+# there, so this only fires when no tier secret at all is configured, or every
+# keyed organization has spent its quota.
 sub ladder_skip {
-    return undef if scalar(observable_rungs()) > 1;
-    return 'no tier secret is set, so there is no ladder to compare';
+    return undef if scalar(answered_rungs()) > 1;
+    return 'no keyed tier can answer, so there is no ladder to compare';
 }
 
 sub _root {
