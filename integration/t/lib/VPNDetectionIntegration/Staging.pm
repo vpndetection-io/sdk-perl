@@ -41,6 +41,9 @@ our %MEMBERS = (
     resproxy => { required => \@PROXY_KEYS, optional => [] },
     dcproxy => { required => \@PROXY_KEYS, optional => [] },
     mobproxy => { required => \@PROXY_KEYS, optional => [] },
+    ispproxy => {
+        required => [qw(provider provider_name first_seen last_seen confidence)], optional => [], since => '4.1.0',
+    },
     pubproxy => {
         required => [qw(entry exit protocols num_ports num_proxies last_seen last_usable)], optional => [],
         since => '3.7.0',

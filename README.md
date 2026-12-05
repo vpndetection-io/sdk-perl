@@ -32,7 +32,7 @@ print $result->asn->{name};          # who runs the announcing network
 
 ### On the Data plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client such as a crawler or a monitor uses the address) and the four proxy flags as well, the AS's `type` (the kind of network it runs), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the `bot` detail (whose bot uses the address, the agents it serves, what they do and whether its operator vouches for it), city-level `location`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent`, the verdict on a user agent you send with a lookup. Paid plans differ by quota alone. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap ([Errors](#errors)).
+The Data plan answers every field: `is_hosting`, `is_cdn`, `is_bot` (whether an automated client such as a crawler or a monitor uses the address) and the five proxy flags as well (`is_ispproxy` is ISP proxies, proxy servers in datacenters on address space an internet service provider registers or announces, and its `ispproxy` detail carries the provider, `first_seen`, `last_seen` and `confidence`), the AS's `type` (the kind of network it runs), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the `bot` detail (whose bot uses the address, the agents it serves, what they do and whether its operator vouches for it), city-level `location`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent`, the verdict on a user agent you send with a lookup. Paid plans differ by quota alone. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap ([Errors](#errors)).
 
 ```perl
 my $result = $client->lookup('45.83.91.1');
@@ -315,7 +315,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `is_hosting`, `is_cdn`, `is_bot`, the four proxy flags, the carrier, satellite and service flags, the AS's `type`, `company` and `abuse`, and of the detail behind each flag it answers only Tor's and relay's. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
+The free plan leaves out `is_hosting`, `is_cdn`, `is_bot`, the five proxy flags (`is_ispproxy` among them), the carrier, satellite and service flags, the AS's `type`, `company` and `abuse`, and of the detail behind each flag it answers only Tor's and relay's. A field your plan does not include is absent, which never means "we checked and found nothing". Perl makes that easy to miss, since `undef` and `0` are both false.
 
 An answer that carries `cap_reached` true reaches you as the error's `result`, and leaves out `is_vpn` and the AS's `type`: `is_vpn` reads `undef` then, and `has('is_vpn')` is `0`, and `$result->asn->{type}` is `undef`. An `undef` means "not in this answer", never "not a VPN".
 
