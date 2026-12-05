@@ -9,14 +9,14 @@ our $VERSION = '4.0.0';
 
 our @FLAGS = qw(
     is_vpn is_hosting is_relay is_tor is_cdn is_bot is_resproxy is_dcproxy is_mobproxy
-    is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver
+    is_ispproxy is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver
     is_bittorrent
 );
 # Each flag's detail: an object, or for `web` a list of the ports that answered.
 # `is_anycast` has none.
 our @DETAILS = qw(
-    vpn hosting relay tor cdn bot resproxy dcproxy mobproxy pubproxy carrier satellite ssh
-    smtp web dns_resolver bittorrent
+    vpn hosting relay tor cdn bot resproxy dcproxy mobproxy ispproxy pubproxy carrier satellite
+    ssh smtp web dns_resolver bittorrent
 );
 # Where the address is and the AS announcing it, on every answer, each with every
 # member present bar the ones a plan leaves out: an empty string, or AS 0, where
@@ -160,11 +160,13 @@ C<1> when the address is VPN infrastructure, C<0> when it is not. Absent from an
 answer whose C<cap_reached> is C<1>: it reads C<undef> then, and C<has('is_vpn')>
 is C<0>. An C<undef> means "not in this answer", never "not a VPN".
 
-=head2 is_hosting, is_relay, is_tor, is_cdn, is_resproxy, is_dcproxy, is_mobproxy, is_pubproxy
+=head2 is_hosting, is_relay, is_tor, is_cdn, is_resproxy, is_dcproxy, is_mobproxy, is_ispproxy, is_pubproxy
 
 The tier-gated flags: C<1>, C<0>, or C<undef> when your plan omits the field.
 On the free plan, C<is_tor> and C<is_relay> come back beside C<is_vpn>; the Data
-plan answers every flag. C<is_pubproxy> is whether a
+plan answers every flag. C<is_ispproxy> is whether the address is one an ISP
+proxy service sells or runs on: a proxy server in a datacenter, on address space
+an internet service provider registers or announces. C<is_pubproxy> is whether a
 public proxy, one anyone can connect through, listens on the address or sends
 its traffic out from it.
 
@@ -193,11 +195,14 @@ carrier's or a satellite operator's, and whether an SSH server, a mail server, a
 web server, an open DNS resolver or a BitTorrent client answered on it. Each is
 C<1>, C<0>, or C<undef> when your plan omits it.
 
-=head2 vpn, hosting, relay, tor, cdn, resproxy, dcproxy, mobproxy, pubproxy
+=head2 vpn, hosting, relay, tor, cdn, resproxy, dcproxy, mobproxy, ispproxy, pubproxy
 
 The detail objects, as plain hash references, or C<undef> when your plan omits
 them. C<vpn> carries C<provider>, C<provider_name>, C<last_seen> and C<confidence>.
-C<pubproxy> carries C<entry>, C<exit>, C<protocols> (an array
+C<ispproxy> carries C<provider> (an empty string where unattributed), C<provider_name>,
+C<first_seen>, C<last_seen> and C<confidence> (C<high>, C<medium> or C<low>; a value
+the API adds later is handed back as served). It has no C<hits>, C<hits_days_pct> or
+C<providers_num>. C<pubproxy> carries C<entry>, C<exit>, C<protocols> (an array
 reference), C<num_ports>, C<num_proxies>, C<last_seen> and C<last_usable>.
 C<num_ports> is 0 when the address is only an exit and C<num_proxies> 0 when it
 is only an entry; C<last_usable> is an empty string when no request through a

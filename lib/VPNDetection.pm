@@ -56,6 +56,9 @@ my $PROXY_DETAIL = [fields => [
     [provider => ['string']], [provider_name => ['string']], (map { [$_ => ['date']] } qw(first_seen last_seen)),
     (map { [$_ => ['integer']] } qw(hits hits_days_pct providers_num)),
 ]];
+my $ISPPROXY_DETAIL = [fields => [
+    (map { [$_ => ['string']] } qw(provider provider_name confidence)), (map { [$_ => ['date']] } qw(first_seen last_seen)),
+]];
 my $BOT_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => [list => ['string']]] } qw(agents categories)),
     [verified => ['boolean']], (map { [$_ => ['string']] } qw(identity verified_by confidence)),
@@ -119,13 +122,13 @@ my $ABUSE = [fields => [
 our $LOOKUP = [fields => [
     [ip => ['string'], 1], [is_vpn => ['boolean'], NOT_NULL], [is_bogon => ['boolean']],
     (map { [$_ => ['boolean']] } qw(
-        is_hosting is_relay is_tor is_cdn is_bot is_resproxy is_dcproxy is_mobproxy is_pubproxy
-        is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
+        is_hosting is_relay is_tor is_cdn is_bot is_resproxy is_dcproxy is_mobproxy is_ispproxy
+        is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
         cap_reached
     )),
     [vpn => $VPN_DETAIL],
     (map { [$_ => $CLASS_DETAIL] } qw(hosting relay tor cdn)), [bot => $BOT_DETAIL],
-    (map { [$_ => $PROXY_DETAIL] } qw(resproxy dcproxy mobproxy)),
+    (map { [$_ => $PROXY_DETAIL] } qw(resproxy dcproxy mobproxy)), [ispproxy => $ISPPROXY_DETAIL],
     [pubproxy => $PUBPROXY_DETAIL],
     [carrier => $CARRIER_DETAIL], [satellite => $SATELLITE_DETAIL], [ssh => $SSH_DETAIL],
     [smtp => $SMTP_DETAIL], [web => [list => $WEB_ROW]], [dns_resolver => $DNS_RESOLVER_DETAIL],
