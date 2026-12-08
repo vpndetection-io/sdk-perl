@@ -167,8 +167,8 @@ On the free plan, C<is_tor> and C<is_relay> come back beside C<is_vpn>; the Data
 plan answers every flag. C<is_ispproxy> is whether the address is one an ISP
 proxy service sells or runs on: a proxy server in a datacenter, on address space
 an internet service provider registers or announces. C<is_pubproxy> is whether a
-public proxy, one anyone can connect through, listens on the address or sends
-its traffic out from it.
+public proxy, one anyone can connect through, was seen listening on the address
+or sending its traffic out from it in the last 90 days.
 
 =head2 is_bot
 
