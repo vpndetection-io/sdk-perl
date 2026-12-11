@@ -236,8 +236,7 @@ sub lookup_p {
     Carp::croak('lookup: expected an IP address') if !defined $ip || !length $ip;
     $self->_check_options('lookup', \%options, 'retries', 'timeout', 'user_agent');
     my $agent = _agent('lookup', $options{user_agent});
-    # Judged, cached and sent as the IPv4 address it carries, if it is mapped.
-    $ip = VPNDetection::Bogon::unmapped($ip);
+    $ip = VPNDetection::Bogon::wire($ip);
 
     # A bogon is never sent, so it carries no user_agent.
     return Mojo::Promise->resolve(VPNDetection::Bogon::bogon_result($ip))
@@ -415,18 +414,19 @@ sub lookup_batch_p {
     # `limit` chunks in flight. Keyed by address rather than positional, so
     # duplicates in the input collapse to a single entry and the caller never has
     # to line two lists up.
-    # An IPv4-mapped address is sent as the address it carries, once however
-    # many of its spellings were asked, and answered under each one asked.
+    # An IPv4-mapped address is sent as the address it carries, and any other
+    # IPv6 address in its canonical text, once however many of its spellings
+    # were asked, and answered under each one asked.
     my @asked = grep { defined && length } @$ips;
     # Each address's agent, keyed by the address as sent: where two spellings of
-    # one IPv4-mapped address carry different agents, the first listed is sent.
+    # one address carry different agents, the first listed is sent.
     my %agents;
     for my $ip (@asked) {
         my $agent = _agent('lookup_batch', $wanted ? $wanted->{$ip} : undef);
-        $agents{ VPNDetection::Bogon::unmapped($ip) } //= $agent if defined $agent;
+        $agents{ VPNDetection::Bogon::wire($ip) } //= $agent if defined $agent;
     }
     my %seen;
-    my @unique = grep { !$seen{$_}++ } map { VPNDetection::Bogon::unmapped($_) } @asked;
+    my @unique = grep { !$seen{$_}++ } map { VPNDetection::Bogon::wire($_) } @asked;
     my %answers;
     my @pending;
     my %joined;
@@ -472,7 +472,7 @@ sub lookup_batch_p {
         } sort keys %joined,
     ) : $batch->{promise};
     return $done->then(sub {
-        return { map { ($_ => $answers{ VPNDetection::Bogon::unmapped($_) }) } @asked };
+        return { map { ($_ => $answers{ VPNDetection::Bogon::wire($_) }) } @asked };
     });
 }
 
