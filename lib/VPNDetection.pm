@@ -28,6 +28,11 @@ use constant DEFAULT_BASE_URL => 'https://api.vpndetection.io';
 # chunks of this size.
 use constant BATCH_MAX => 1000;
 
+# The most bytes of a JSON answer the client reads, inflated bytes included: the
+# largest the API serves is a batch of 1000 full answers, about 3.4 MB (one
+# address's every field is 2 to 3.5 KB, measured 2026-12-15).
+use constant MAX_ANSWER => 16 * 1024 * 1024;
+
 # Seconds before the first retry; each later one waits twice the one before.
 use constant BACKOFF_BASE => 0.25;
 
@@ -719,7 +724,7 @@ sub _is_day {
 
 sub _get_p {
     my ($self, $url, $timeout) = @_;
-    return $self->_start_p($self->{ua}->build_tx(GET => $url => $self->_headers), $timeout);
+    return $self->_bounded_p($self->{ua}->build_tx(GET => $url => $self->_headers), $timeout);
 }
 
 # The one request with a body: the batch. Mojo encodes the JSON and sets the
@@ -727,7 +732,30 @@ sub _get_p {
 sub _post_p {
     my ($self, $url, $body, $timeout) = @_;
     my $tx = $self->{ua}->build_tx(POST => $url => $self->_headers => json => $body);
-    return $self->_start_p($tx, $timeout);
+    return $self->_bounded_p($tx, $timeout);
+}
+
+# _start_p for a request whose answer is read as JSON, held to MAX_ANSWER bytes.
+# From Mojolicious 9.55 the limit counts a gzipped answer's inflated bytes, and
+# Mojo's own is 2 GiB. Set on the transaction, since the agent's max_response_size
+# would reach the dataset transfer too; a lower one from the environment or the
+# caller's agent stays.
+sub _bounded_p {
+    my ($self, $tx, $timeout) = @_;
+    my $held = $tx->res->max_message_size;
+    $tx->res->max_message_size(MAX_ANSWER) unless $held && $held < MAX_ANSWER;
+    return $self->_start_p($tx, $timeout)->catch(sub {
+        my $error = shift;
+        my $limit = $tx->res->error;
+        die $error unless $limit && ($limit->{message} // '') eq 'Maximum message size exceeded';
+        # An answer the client refuses to read is unreadable like any other, so
+        # it is retried like one.
+        die VPNDetection::Error->new(
+            kind => 'server_error', status => $tx->res->code,
+            message => "the API's answer is larger than " . $tx->res->max_message_size
+                . ' bytes, counting its inflated size',
+        );
+    });
 }
 
 # One dataset transfer. Every chunk is handed to $on_chunk and none is kept, so a
