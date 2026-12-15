@@ -920,8 +920,8 @@ Classifies an IP address as VPN infrastructure, a residential, datacenter or
 mobile proxy, a Tor node, a hosting provider, a CDN or a privacy relay.
 
 Which fields come back is decided by the plan behind your key: a free key
-answers the core answer on its organization's quota, and the Data plan answers
-every field. An absent field means "not in your plan" and is B<not> the same as
+answers the core answer on its organization's quota, and a paid plan answers
+more fields. An absent field means "not in your plan" and is B<not> the same as
 false; see L<VPNDetection::Result/ABSENT IS NOT FALSE>, which is the one thing to
 read before writing an C<if>.
 
@@ -939,7 +939,7 @@ Your API key, from the L<console|https://app.vpndetection.io>. A free key
 answers the core answer on its organization's quota: C<ip>, C<is_vpn>, the Tor
 and relay members, C<is_anycast>, C<hostname>, country-level C<location> and
 C<asn>. Past the quota, each lookup raises C<quota_exceeded> until the quota
-resets. The Data plan answers every field, and a batch needs a paid plan. An
+resets. A paid plan answers more fields, and a batch needs a paid plan. An
 empty or blank key sends no C<Authorization> header. The key is trimmed, so one
 read from a file with its newline works; a key still holding a control
 character, or a character past U+00FF, croaks here.
@@ -1002,7 +1002,7 @@ C<user_agent> is the C<User-Agent> header of the request you are deciding on:
     my $result = $client->lookup($ip, user_agent => $ua_header);
     $result->user_agent->{verdict};   # verified, spoofed, unverifiable or not_bot
 
-On the Data plan the answer then carries
+On a plan that answers it, the answer then carries
 L<VPNDetection::Result/user_agent>: the agent it names, and whether this address
 bears that out. An empty one is none, and one longer than 1024 characters is sent
 whole, since the API reads its first 1024. An answer to an agent is cached apart
