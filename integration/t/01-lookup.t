@@ -10,7 +10,7 @@ use VPNDetectionIntegration::Staging qw(
     %MEMBERS $WEB_SINCE PROBE STAGING answer_for answer_of answered_rungs assert_served_by_tier client_for
     installed_since ladder_skip spent_quota
 );
-use VPNDetectionIntegration::Tiers qw(@RUNGS paid_rung skip_for free_rung unauth_rung);
+use VPNDetectionIntegration::Tiers qw(@RUNGS max_rung paid_rung skip_for free_rung unauth_rung);
 
 # The published distribution looking addresses up against the staging API.
 #
@@ -168,13 +168,14 @@ subtest 'a field a higher tier serves is absent on a lower one, never false' => 
 };
 
 subtest "Googlebot's own address and user agent is a verified bot" => sub {
-    plan skip_all => skip_for(paid_rung()) if skip_for(paid_rung());
+    # The verdict and is_bot are fields only a plan that answers them carries: the max key does.
+    plan skip_all => skip_for(max_rung()) if skip_for(max_rung());
     plan skip_all => 'the installed release sends no user_agent' unless installed_since('3.19.0');
     my $agent = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
-    my $result = eval { client_for(paid_rung())->lookup('66.249.66.1', user_agent => $agent) };
+    my $result = eval { client_for(max_rung())->lookup('66.249.66.1', user_agent => $agent) };
     BAIL_OUT("looking 66.249.66.1 up with Googlebot's user agent: $@") unless $result || spent_quota($@);
-    plan skip_all => "the paid key's organization has spent its quota" unless $result;
+    plan skip_all => "the max key's organization has spent its quota" unless $result;
 
     is($result->is_bot, 1, 'the address is a bot');
     is($result->has('user_agent'), 1, 'the answer carries user_agent');
