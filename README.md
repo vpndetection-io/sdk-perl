@@ -1,9 +1,9 @@
-# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/) VPNDetection Perl Client Library
+# [<img src="https://s3.vpndetection.io/vpndetection-public/brand/mark.svg" alt="VPNDetection" height="28"/>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl) VPNDetection Perl Client Library
 
 [![CPAN](https://img.shields.io/cpan/v/VPNDetection.svg)](https://metacpan.org/dist/VPNDetection)
 [![license](https://img.shields.io/cpan/l/VPNDetection.svg)](LICENSE)
 
-The official Perl client library for the [VPNDetection](https://vpndetection.io) API.
+The official Perl client library for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl) API.
 
 It tells you whether an IP address is a VPN, residential proxy, Tor node, relay or hosting server.
 
@@ -17,7 +17,7 @@ Requires Perl 5.22 or newer. [Mojolicious](https://metacpan.org/dist/Mojolicious
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets (see [Errors](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), country-level `location` and `asn` with the AS's country and RPKI status. Past the quota, each lookup raises `quota_exceeded` until the quota resets (see [Errors](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl)).
 
 ```perl
 use VPNDetection;
@@ -32,7 +32,7 @@ print $result->asn->{name};          # who runs the announcing network
 
 ### On a paid plan
 
-A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): `is_hosting`, `is_cdn`, `is_bot` (whether an automated client such as a crawler or a monitor uses the address) and the five proxy flags as well (`is_ispproxy` is ISP proxies, proxy servers in datacenters on address space an internet service provider registers or announces, and its `ispproxy` detail carries the provider, `first_seen`, `last_seen` and `confidence`), the AS's `type` (the kind of network it runs), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the `bot` detail (whose bot uses the address, the agents it serves, what they do and whether its operator vouches for it), city-level `location`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent`, the verdict on a user agent you send with a lookup. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap ([Errors](#errors)). A field your plan does not answer is absent from the answer.
+A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl)): `is_hosting`, `is_cdn`, `is_bot` (whether an automated client such as a crawler or a monitor uses the address) and the five proxy flags as well (`is_ispproxy` is ISP proxies, proxy servers in datacenters on address space an internet service provider registers or announces, and its `ispproxy` detail carries the provider, `first_seen`, `last_seen` and `confidence`), the AS's `type` (the kind of network it runs), the carrier and satellite flags, the five service flags (SSH, SMTP, web, DNS resolver and BitTorrent), the `bot` detail (whose bot uses the address, the agents it serves, what they do and whether its operator vouches for it), city-level `location`, the `company` and the `abuse` contact, the provider (its ID and its name), confidence and last-seen detail behind each flag, and `user_agent`, the verdict on a user agent you send with a lookup. A lookup raises `quota_exceeded` once a paid key's organization has spent its quota with overage off, or reached its overage cap ([Errors](#errors)). A field your plan does not answer is absent from the answer.
 
 ```perl
 my $result = $client->lookup('45.83.91.1');
@@ -333,7 +333,7 @@ There are official VPNDetection client libraries available for many languages in
 
 VPN Detection API: Accurate anonymity detection identifying VPNs, residential proxies, hosting servers, Tor nodes, CDNs, relays and more.
 
-[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/)
+[<picture><source media="(prefers-color-scheme: dark)" srcset="https://s3.vpndetection.io/vpndetection-public/brand/logo-dark.svg"><img src="https://s3.vpndetection.io/vpndetection-public/brand/logo.svg" alt="VPNDetection" height="40"/></picture>](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl)
 
 ## License
 
