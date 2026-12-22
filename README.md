@@ -142,6 +142,8 @@ $result->is_bogon;    # 1, this answer was computed rather than served
 $result->is_vpn;      # 0
 ```
 
+An IPv6 address with a zone, such as `fe80::1%eth0`, is judged without it, and the answer's `ip` is the text you passed.
+
 The check is available on the client, which is handy when your inputs are addresses anyway:
 
 ```perl
