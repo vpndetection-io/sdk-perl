@@ -320,6 +320,8 @@ subtest 'a write that fails part way fails the call with its reason' => sub {
         Mojo::IOLoop->remove($guard);
 
         is($outcome, 'failed', "$framing: the call fails");
+        is(ref $error, 'VPNDetection::Error', "$framing: with the library's error");
+        is(ref $error && $error->kind, 'network', "$framing: of the kind a broken transfer is");
         like("$error", qr/\Acould not write the dataset to \Q$path\E\.part: /, "$framing: saying why");
         is($origin->count, 2, "$framing: nothing is asked again once a byte has arrived");
         ok(!-l "$path.part" && !-e $path, "$framing: nothing is left behind");

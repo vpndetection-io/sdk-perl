@@ -143,11 +143,10 @@ sub download_p {
         or Carp::croak("database->download: cannot open $partial: $!");
     binmode $handle;
 
-    my $unwritten;
     return $self->_transfer_p('download', $id, $format, \%options, sub {
-        # A failure writing is the caller's to read rather than ours to retry: a
-        # full disk and a reset socket are different problems.
-        print {$handle} $_[0] or die $unwritten = "could not write the dataset to $partial: $!";
+        # Never retried, since bytes have arrived: it reaches the caller as the
+        # VPNDetection::Error a broken transfer is, saying what failed.
+        print {$handle} $_[0] or die "could not write the dataset to $partial: $!\n";
     })->then(sub {
         my $written = shift;
         close $handle or die "could not write the dataset to $partial: $!";
@@ -157,7 +156,7 @@ sub download_p {
         my $error = shift;
         close $handle;
         unlink $partial;
-        die $unwritten // $error;
+        die $error;
     });
 }
 
