@@ -11,6 +11,7 @@ use Mojo::URL;
 use Mojo::UserAgent;
 use Mojo::Util ();
 use Scalar::Util ();
+use overload ();
 
 use VPNDetection::Bogon ();
 use VPNDetection::Cache;
@@ -238,10 +239,10 @@ sub lookup {
 
 sub lookup_p {
     my ($self, $ip, %options) = @_;
-    Carp::croak('lookup: expected an IP address') if !defined $ip || !length $ip;
+    Carp::croak('lookup: expected an IP address') if !defined $ip || !_is_text($ip) || !length $ip;
     $self->_check_options('lookup', \%options, 'retries', 'timeout', 'user_agent');
     my $agent = _agent('lookup', $options{user_agent});
-    $ip = VPNDetection::Bogon::wire($ip);
+    $ip = VPNDetection::Bogon::wire("$ip");
 
     # A bogon is never sent, so it carries no user_agent.
     return Mojo::Promise->resolve(VPNDetection::Bogon::bogon_result($ip))
@@ -259,7 +260,10 @@ sub lookup_p {
     }
 
     my $flight = $self->_board($key);
-    my $url = $self->_url('/' . Mojo::Util::url_escape($ip, '^A-Za-z0-9\-._~:'), _agent_query($agent));
+    # Escaped as its UTF-8 bytes: url_escape writes a character past U+00FF as its
+    # code point, which the server reads as another address.
+    my $path = '/' . Mojo::Util::url_escape(Mojo::Util::encode('UTF-8', $ip), '^A-Za-z0-9\-._~:');
+    my $url = $self->_url($path, _agent_query($agent));
     my $retries = defined $options{retries} ? $options{retries} : $self->{retries};
     # Anything that dies before a request is under way lands the flight too, or
     # every later lookup of the address would wait on it forever (3.8.0).
@@ -331,6 +335,13 @@ sub _land {
     delete $self->{flights}{$key}
         if $self->{flights}{$key} && $self->{flights}{$key} == $flight;
     return $ok ? $flight->resolve($value) : $flight->reject($value);
+}
+
+# Whether a value reads as an address's text: a string, or an object that prints
+# as one. Any other reference would be sent under the name Perl prints for it.
+sub _is_text {
+    my ($value) = @_;
+    return !ref $value || defined overload::Method($value, '""');
 }
 
 # The cache and flight key of an address and the agent sent with it. A NUL can
@@ -423,6 +434,8 @@ sub lookup_batch_p {
     # IPv6 address in its canonical text, once however many of its spellings
     # were asked, and answered under each one asked.
     my @asked = grep { defined && length } @$ips;
+    Carp::croak('lookup_batch: expected an IP address') if grep { !_is_text($_) } @asked;
+    @asked = map {"$_"} @asked;
     # Each address's agent, keyed by the address as sent: where two spellings of
     # one address carry different agents, the first listed is sent.
     my %agents;
@@ -1036,6 +1049,10 @@ so a shared cache would serve one of them the other's shape.
 Returns a L<VPNDetection::Result>, or dies with a L<VPNDetection::Error>.
 C<retries> and C<timeout> are the per-call options, as they are on C<my_ip> and
 C<my_entitlement>.
+
+C<$ip> is a string, or an object that prints as one. C<undef>, an empty string or
+any other reference croaks, and so does such a reference in C<lookup_batch>'s
+list.
 
 C<user_agent> is the C<User-Agent> header of the request you are deciding on:
 
