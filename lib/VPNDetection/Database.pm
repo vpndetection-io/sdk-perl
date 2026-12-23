@@ -143,10 +143,11 @@ sub download_p {
         or Carp::croak("database->download: cannot open $partial: $!");
     binmode $handle;
 
+    my $unwritten;
     return $self->_transfer_p('download', $id, $format, \%options, sub {
         # A failure writing is the caller's to read rather than ours to retry: a
         # full disk and a reset socket are different problems.
-        print {$handle} $_[0] or die "could not write the dataset to $partial: $!";
+        print {$handle} $_[0] or die $unwritten = "could not write the dataset to $partial: $!";
     })->then(sub {
         my $written = shift;
         close $handle or die "could not write the dataset to $partial: $!";
@@ -156,7 +157,7 @@ sub download_p {
         my $error = shift;
         close $handle;
         unlink $partial;
-        die $error;
+        die $unwritten // $error;
     });
 }
 
