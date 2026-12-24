@@ -508,7 +508,7 @@ sub database {
     return VPNDetection::Database->_new($self);
 }
 
-# The OAuth device-flow sign-in, built per call for the same reason.
+# The OAuth sign-in, built per call for the same reason.
 sub oauth {
     my ($self) = @_;
     return VPNDetection::Oauth->_new($self);
@@ -1080,7 +1080,7 @@ list.
 C<user_agent> is the C<User-Agent> header of the request you are deciding on:
 
     my $result = $client->lookup($ip, user_agent => $ua_header);
-    $result->user_agent->{verdict};   # verified, spoofed, unverifiable or not_bot
+    ($result->user_agent // {})->{verdict};   # verified, spoofed, unverifiable or not_bot
 
 On a plan that answers it, the answer then carries
 L<VPNDetection::Result/user_agent>: the agent it names, and whether this address
@@ -1181,9 +1181,9 @@ The licensed dataset downloads. See L<VPNDetection::Database>.
 
     my $device = $client->oauth->device_authorization('your-client-id');
 
-Signs a person in on their own machine with the OAuth device flow, so a program
-can be handed one of their API keys instead of asking for it. See
-L<VPNDetection::Oauth>.
+Signs a person in with OAuth. The device flow, above, is only for a client
+VPNDetection registered, which is handed one of their API keys; any other app
+uses the authorization code flow. See L<VPNDetection::Oauth>.
 
 =head1 NON-BLOCKING USE
 

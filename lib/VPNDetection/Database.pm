@@ -19,9 +19,10 @@ my %FORMAT = map { $_ => 1 } FORMATS;
 use constant STANDINGS => qw(expired licensed unlicensed);
 use constant LICENSE_TYPES => qw(evaluation standard redistribute);
 
-# The dataset FAMILIES your organization is licensed to download. A license
-# covers a family, while a download names one of its versions, so the IDs the
-# download and checksum calls take come from each family's `versions`.
+# Every dataset FAMILY, its `standing` saying which your organization is licensed
+# for. A license covers a family, while a download names one of its versions, so
+# the IDs the download and checksum calls take come from each family's
+# `versions`.
 sub list {
     my $self = shift;
     $self->_assert_blocking_ok('list');
@@ -313,8 +314,9 @@ VPNDetection::Database - the licensed dataset downloads
 
 =head1 DESCRIPTION
 
-Access is granted by contract rather than self-serve, and needs a key carrying
-the C<db.download> scope. Reached through L<VPNDetection/database>.
+Every organization can download Tor IP, Relay IP and Relay Provider from the
+start; the others need a license. Needs a key carrying the C<db.download>
+scope. Reached through L<VPNDetection/database>.
 
 Every method has a C<_p> twin returning a L<Mojo::Promise>, and every method
 takes a per-call C<retries> option. Every method but the two transfers also
@@ -345,9 +347,9 @@ C<undef> instead, which is not a member.
 
 =head2 list
 
-An array reference of the dataset B<families> your organization may download. A
-license is held against a family, and each family carries every version of
-itself:
+An array reference of every dataset B<family>, licensed or not: C<standing> says
+which. A license is held against a family, and each family carries every version
+of itself:
 
     {
         base => 'vpn_ip',               # what the license is held against
@@ -418,10 +420,9 @@ short and silent.
 
 Downloads one dataset file and returns its bytes.
 
-B<This holds the entire file in memory>, and the catalog spans five orders of
-magnitude, from C<cdn_ip_v1> at 10 KB to C<resproxy_ip_90d_v1> at 1.79 GB. Reach
-for it at the small end, where the bytes go straight into a parser, and use
-C<download> for anything you have not measured.
+B<This holds the entire file in memory>, and a dataset can run to gigabytes.
+Read its size off L</metadata($id)> first, and use C<download> for anything
+large.
 
 =head1 TRANSFERS
 
