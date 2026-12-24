@@ -400,7 +400,9 @@ subtest 'a Location that is no http or https URL is refused in the library\'s wo
     });
     my $db = VPNDetection->new(base_url => $origin->url, retries => 0)->database;
 
-    for my $link ('/bucket/file', '//127.0.0.1:1/file', 'ftp://127.0.0.1/file', 'http:file', 'file') {
+    for my $link ('/bucket/file', '//127.0.0.1:1/file', 'ftp://127.0.0.1/file', 'http:file', 'file',
+        'http+unix://%2Ftmp%2Fx.sock/file')
+    {
         $location = "$link?X-Amz-Signature=5ecr3t51gnature";
         for my $call (qw(download_url download_bytes)) {
             my $got = eval { $db->$call('cdn_ip_v1', 'csvgz') };

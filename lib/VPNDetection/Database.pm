@@ -106,7 +106,7 @@ sub download_url_p {
     return $client->_retry_p($retries, sub {
         $client->_get_p($url, $options{timeout})->then(sub {
             my $res = shift->res;
-            return _location($res) if $res->code == 302;
+            return _location($client, $res) if $res->code == 302;
             # A 2xx here means the user agent followed the redirect and read the
             # dataset into memory. Naming the cause beats reporting a shape
             # mismatch a caller cannot act on.
@@ -270,18 +270,20 @@ sub _assert_dataset {
 }
 
 sub _location {
-    my ($res) = @_;
+    my ($client, $res) = @_;
     my $location = $res->headers->location;
     die VPNDetection::Error->new(
         kind => 'server_error', status => $res->code,
         message => 'the API redirected without a Location header',
     ) if !defined $location || !length $location;
     # The link is fetched as served, by a second request, so it has to be a whole
-    # URL. The message leaves it out: its query is its signature.
+    # URL, or a path where the client itself runs on one, inside an application.
+    # The message leaves the link out: its query is its signature.
     die VPNDetection::Error->new(
         kind => 'server_error', status => $res->code,
         message => 'the API redirected to a Location that is not an http or https URL',
-    ) unless VPNDetection::_is_web_url($location);
+    ) unless VPNDetection::_is_web_url($location)
+        || (VPNDetection::_is_path($client->{base_url}) && VPNDetection::_is_path($location));
     return $location;
 }
 
