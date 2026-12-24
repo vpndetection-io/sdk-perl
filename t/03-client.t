@@ -10,6 +10,7 @@ use Storable ();
 use Mojo::IOLoop;
 use Mojo::JSON ();
 use Mojo::UserAgent;
+use Mojolicious;
 use Test::More;
 use Time::HiRes ();
 use VPNDetection;
@@ -374,6 +375,30 @@ subtest 'the download redirect is never followed' => sub {
     is($url, $origin->url . '/huge', 'the Location is the answer');
     is(scalar(grep { $_ eq '/huge' } $origin->paths), 0, 'the dataset itself was never requested');
     is($origin->count, 1, 'exactly one request was made');
+};
+
+# Without a scheme and a host Mojo takes a base URL for a path of an application
+# of its own, so every call failed with a message about that instead.
+subtest 'a base_url that is no http or https URL is refused where it is set' => sub {
+    for my $base ('not a url', 'api.vpndetection.io', 'localhost:3000', 'ftp://127.0.0.1', 'http://',
+        'https:///path', '/relative')
+    {
+        eval { VPNDetection->new(base_url => $base) };
+        like($@, qr/\AVPNDetection->new: base_url must be an http or https URL/, "'$base' is refused");
+    }
+    for my $base (undef, '', 'HTTPS://api.example.com/', 'http://127.0.0.1:1', 'http+unix://%2Ftmp%2Fx.sock') {
+        ok(eval { VPNDetection->new(base_url => $base) }, "'" . ($base // 'undef') . "' is taken");
+    }
+
+    # An agent carrying an application serves paths with no host, as a test of a
+    # Mojolicious app does.
+    my $app = Mojolicious->new;
+    $app->log->level('fatal');
+    $app->routes->get('/*rest' => sub { shift->render(json => {ip => '8.8.8.8', is_vpn => \0}) });
+    my $ua = Mojo::UserAgent->new;
+    $ua->server->app($app);
+    my $answer = eval { VPNDetection->new(base_url => '/', ua => $ua)->lookup('8.8.8.8') };
+    is($answer && $answer->ip, '8.8.8.8', 'a path is taken with an agent carrying an application');
 };
 
 subtest 'the API key reaches the wire, and only one way' => sub {

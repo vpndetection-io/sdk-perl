@@ -194,9 +194,16 @@ sub new {
     Carp::croak('VPNDetection->new: api_key holds a character past U+00FF')
         if defined $api_key && $api_key =~ /[^\x00-\xff]/;
 
+    # Without a scheme and a host Mojo takes a base URL for a path of an
+    # application of its own, and every call fails with a message about that. An
+    # agent carrying an application is what such a path is for.
+    my $base_url = _base_url($args{base_url});
+    Carp::croak('VPNDetection->new: base_url must be an http or https URL')
+        unless _is_web_url($base_url) || ($args{ua} && $args{ua}->server->app);
+
     my $self = bless {
         api_key => $api_key,
-        base_url => _base_url($args{base_url}),
+        base_url => $base_url,
         concurrency => 0 + $concurrency,
         retries => 0 + $retries,
         # Numified: Mojo arms a bound only when it is true, and '0.0', '00', '0e0'
@@ -957,6 +964,13 @@ sub _base_url {
     return $url;
 }
 
+# Whether a string is a whole URL Mojo::UserAgent can request: a scheme it speaks
+# and a host.
+sub _is_web_url {
+    my $url = Mojo::URL->new(shift);
+    return $url->protocol =~ /\Ahttps?(?:\+unix)?\z/ && length($url->host // '') ? 1 : 0;
+}
+
 1;
 
 __END__
@@ -1006,7 +1020,9 @@ character, or a character past U+00FF, croaks here.
 
 =item base_url
 
-Defaults to C<https://api.vpndetection.io>.
+Defaults to C<https://api.vpndetection.io>. An C<http> or C<https> URL, or
+C<http+unix>, with a host; anything else croaks here, unless C<ua> carries an
+application to serve a path.
 
 =item cache_size
 
