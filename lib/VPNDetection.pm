@@ -194,12 +194,14 @@ sub new {
     Carp::croak('VPNDetection->new: api_key holds a character past U+00FF')
         if defined $api_key && $api_key =~ /[^\x00-\xff]/;
 
-    # Without a scheme and a host Mojo takes a base URL for a path of an
-    # application of its own, and every call fails with a message about that. An
-    # agent carrying an application is what such a path is for.
+    # Mojo takes a base URL without a scheme and a host for a path of an
+    # application inside the user agent: the agent's own, or the one a
+    # Mojolicious::Lite process shares. Only a path, `/` included, is meant as one.
+    my $ua = $args{ua} || Mojo::UserAgent->new;
     my $base_url = _base_url($args{base_url});
     Carp::croak('VPNDetection->new: base_url must be an http or https URL')
-        unless _is_web_url($base_url) || ($args{ua} && $args{ua}->server->app);
+        unless _is_web_url($base_url) || $base_url =~ m{\Ahttp\+unix://[^/?#]}i
+        || (_is_path($base_url) && $ua->server->app);
 
     my $self = bless {
         api_key => $api_key,
@@ -213,7 +215,7 @@ sub new {
         # The addresses with a request in flight, each a promise its waiters
         # take the answer from (see _board).
         flights => {},
-        ua => $args{ua} || Mojo::UserAgent->new,
+        ua => $ua,
     }, $class;
 
     # Mojo::UserAgent does not follow redirects by default, but MOJO_MAX_REDIRECTS
@@ -964,11 +966,17 @@ sub _base_url {
     return $url;
 }
 
-# Whether a string is a whole URL Mojo::UserAgent can request: a scheme it speaks
-# and a host.
+# Whether a string is a whole http or https URL, with a host.
 sub _is_web_url {
     my $url = Mojo::URL->new(shift);
-    return $url->protocol =~ /\Ahttps?(?:\+unix)?\z/ && length($url->host // '') ? 1 : 0;
+    return $url->protocol =~ /\Ahttps?\z/ && length($url->host // '') ? 1 : 0;
+}
+
+# Whether a base URL or a link is a path, the empty one that `/` trims to
+# included, which only an application inside the user agent serves.
+sub _is_path {
+    my ($url) = @_;
+    return $url =~ m{\A(?:/(?!/)|\z)} ? 1 : 0;
 }
 
 1;
@@ -1020,9 +1028,10 @@ character, or a character past U+00FF, croaks here.
 
 =item base_url
 
-Defaults to C<https://api.vpndetection.io>. An C<http> or C<https> URL, or
-C<http+unix>, with a host; anything else croaks here, unless C<ua> carries an
-application to serve a path.
+Defaults to C<https://api.vpndetection.io>. An C<http>, C<https> or
+C<http+unix> URL with a host; anything else croaks here. A path, C</> included,
+is taken only where an application serves it, C<ua>'s own or a
+L<Mojolicious::Lite> one.
 
 =item cache_size
 
