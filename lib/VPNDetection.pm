@@ -230,8 +230,8 @@ sub new {
 # either way: is_bogon($ip) and $client->is_bogon($ip) reach the same code.
 sub is_bogon {
     my $ip = pop;
-    Carp::croak('is_bogon: expected an IP address') if !defined $ip || ref $ip;
-    return VPNDetection::Bogon::is_bogon($ip);
+    Carp::croak('is_bogon: expected an IP address') if !defined $ip || !_is_text($ip);
+    return VPNDetection::Bogon::is_bogon("$ip");
 }
 
 # Classify one address. A bogon is answered locally and never reaches the
