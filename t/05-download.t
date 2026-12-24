@@ -388,6 +388,32 @@ subtest 'a 204 from object storage is a retried server_error' => sub {
     is(scalar(grep { $_ eq '/dataset' } $origin->paths), 2, 'once the retry is spent');
 };
 
+# The link is fetched as served, so anything but a whole URL reached Mojo as a
+# path of an application there is none of. The query is the link's signature,
+# which the message must not repeat.
+subtest 'a Location that is no http or https URL is refused in the library\'s words' => sub {
+    my $location;
+    my $origin = VPNDetectionTest::Origin->new(sub {
+        my ($c) = @_;
+        $c->res->headers->location($location);
+        $c->rendered(302);
+    });
+    my $db = VPNDetection->new(base_url => $origin->url, retries => 0)->database;
+
+    for my $link ('/bucket/file', '//127.0.0.1:1/file', 'ftp://127.0.0.1/file', 'http:file', 'file') {
+        $location = "$link?X-Amz-Signature=5ecr3t51gnature";
+        for my $call (qw(download_url download_bytes)) {
+            my $got = eval { $db->$call('cdn_ip_v1', 'csvgz') };
+            my $error = $@;
+            ok(!defined $got, "$call, $link: the call fails");
+            is(ref $error && $error->kind, 'server_error', "$call, $link: as the server's failure");
+            is(ref $error && $error->status, 302, "$call, $link: with its status");
+            is("$error", 'the API redirected to a Location that is not an http or https URL',
+                "$call, $link: naming the cause and not the link");
+        }
+    }
+};
+
 subtest 'the promise forms transfer too' => sub {
     my $origin = origin_for(\&whole_dataset);
     my ($dir, $path) = temp_path();

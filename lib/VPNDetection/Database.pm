@@ -275,6 +275,12 @@ sub _location {
         kind => 'server_error', status => $res->code,
         message => 'the API redirected without a Location header',
     ) if !defined $location || !length $location;
+    # The link is fetched as served, by a second request, so it has to be a whole
+    # URL. The message leaves it out: its query is its signature.
+    die VPNDetection::Error->new(
+        kind => 'server_error', status => $res->code,
+        message => 'the API redirected to a Location that is not an http or https URL',
+    ) unless VPNDetection::_is_web_url($location);
     return $location;
 }
 
