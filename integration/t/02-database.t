@@ -17,13 +17,12 @@ use VPNDetectionIntegration::Tiers qw(max_rung skip_for);
 # format, and that size is checked against the ceiling below FIRST, so a mistaken
 # dataset ID can never quietly pull one of the gigabyte datasets through CI.
 
-# The max organization licenses cdn_ip for license_type, and at ~10 KB it is
-# the only dataset small enough to move in CI.
+# The max organization licenses cdn_ip, whose file is well under the ceiling.
 my $DATASET = 'cdn_ip_v1';
 my $FORMAT = 'csvgz';
-# 8 MiB against a ~10 KB dataset. Three orders of magnitude of headroom, so
-# tripping it means the suite is pointed somewhere unintended, which is exactly
-# when a transfer must not go ahead.
+# The transfer's budget. Some datasets run to gigabytes, so tripping it means the
+# suite is pointed somewhere unintended, or this one has outgrown CI: either way
+# the transfer must not go ahead.
 my $CEILING = 8 * 1024 * 1024;
 # A real catalog ID the max organization holds no license for.
 my $UNLICENSED = 'hosting_ip_v1';
