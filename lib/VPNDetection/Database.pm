@@ -149,11 +149,13 @@ sub download_p {
         print {$handle} $_[0] or die "could not write the dataset to $partial: $!\n";
     })->then(sub {
         my $written = shift;
-        close $handle or die "could not write the dataset to $partial: $!";
-        rename $partial, $path or die "could not move the dataset into place at $path: $!";
+        close $handle or die "could not write the dataset to $partial: $!\n";
+        rename $partial, $path or die "could not move the dataset into place at $path: $!\n";
         return $written;
     })->catch(sub {
-        my $error = shift;
+        # A failed close or rename dies with a string; every failure reaches the
+        # caller as the library's error.
+        my $error = VPNDetection::Error->wrap(shift);
         close $handle;
         unlink $partial;
         die $error;
