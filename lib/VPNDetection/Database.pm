@@ -418,6 +418,11 @@ transfer that dies half way leaves nothing behind that reads as a whole dataset.
 A body that stops early is raised rather than accepted: the file is never left
 short and silent.
 
+A file that cannot be written, closed or moved into place is raised as a
+C<network> L<VPNDetection::Error> whose message names the cause. Its
+C<retryable> is true, but asking again fetches the whole file again, so fix the
+disk or the path first.
+
 =head2 download_bytes($id, $format)
 
 Downloads one dataset file and returns its bytes.
