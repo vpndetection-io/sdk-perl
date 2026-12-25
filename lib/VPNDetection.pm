@@ -51,7 +51,7 @@ my %OPTIONS = map { $_ => 1 } qw(
 # `date-time` RFC 3339's on a day that exists. A detail is as optional as the plan
 # makes it, so `{}` is one. A field's third element is 1 for a member that is
 # required, and NOT_NULL for one an answer may lack (a plan without it) but never
-# serves as null.
+# serves as null, which no object or list of a lookup's answer does.
 use constant NOT_NULL => 2;
 
 my $VPN_DETAIL = [fields => [
@@ -132,16 +132,16 @@ our $LOOKUP = [fields => [
         is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
         cap_reached
     )),
-    [vpn => $VPN_DETAIL],
-    (map { [$_ => $CLASS_DETAIL] } qw(hosting relay tor cdn)), [bot => $BOT_DETAIL],
-    (map { [$_ => $PROXY_DETAIL] } qw(resproxy dcproxy mobproxy)), [ispproxy => $ISPPROXY_DETAIL],
-    [pubproxy => $PUBPROXY_DETAIL],
-    [carrier => $CARRIER_DETAIL], [satellite => $SATELLITE_DETAIL], [ssh => $SSH_DETAIL],
-    [smtp => $SMTP_DETAIL], [web => [list => $WEB_ROW]], [dns_resolver => $DNS_RESOLVER_DETAIL],
-    [bittorrent => $BITTORRENT_DETAIL],
-    [location => $LOCATION], [asn => $ASN], [company => $COMPANY], [hostname => ['string']],
-    [abuse => $ABUSE],
-    [user_agent => [fields => [map { [$_ => ['string'], 1] } qw(agent kind verdict)]]],
+    [vpn => $VPN_DETAIL, NOT_NULL],
+    (map { [$_ => $CLASS_DETAIL, NOT_NULL] } qw(hosting relay tor cdn)), [bot => $BOT_DETAIL, NOT_NULL],
+    (map { [$_ => $PROXY_DETAIL, NOT_NULL] } qw(resproxy dcproxy mobproxy)),
+    [ispproxy => $ISPPROXY_DETAIL, NOT_NULL], [pubproxy => $PUBPROXY_DETAIL, NOT_NULL],
+    [carrier => $CARRIER_DETAIL, NOT_NULL], [satellite => $SATELLITE_DETAIL, NOT_NULL],
+    [ssh => $SSH_DETAIL, NOT_NULL], [smtp => $SMTP_DETAIL, NOT_NULL], [web => [list => $WEB_ROW], NOT_NULL],
+    [dns_resolver => $DNS_RESOLVER_DETAIL, NOT_NULL], [bittorrent => $BITTORRENT_DETAIL, NOT_NULL],
+    [location => $LOCATION, NOT_NULL], [asn => $ASN, NOT_NULL], [company => $COMPANY, NOT_NULL],
+    [hostname => ['string']], [abuse => $ABUSE, NOT_NULL],
+    [user_agent => [fields => [map { [$_ => ['string'], 1] } qw(agent kind verdict)]], NOT_NULL],
 ]];
 our $BATCH_ERROR = [fields => [[status => ['integer'], 1], [error => ['string'], 1]]];
 # Each entry is judged alone, by _lookup_chunk_p.
