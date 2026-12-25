@@ -248,10 +248,17 @@ sub lookup {
 
 sub lookup_p {
     my ($self, $ip, %options) = @_;
-    Carp::croak('lookup: expected an IP address') if !defined $ip || !_is_text($ip) || !length $ip;
+    Carp::croak('lookup: expected an IP address') if !defined $ip || !_is_text($ip);
     $self->_check_options('lookup', \%options, 'retries', 'timeout', 'user_agent');
     my $agent = _agent('lookup', $options{user_agent});
     $ip = VPNDetection::Bogon::wire("$ip");
+
+    # Never sent: the address is a path of its own on the API, where other text
+    # is another call (`myip` answers for the caller's own address). The message
+    # leaves the text out, since a visitor may have written it.
+    return Mojo::Promise->reject(
+        VPNDetection::Error->new(kind => 'bad_request', message => 'not a valid IP address'),
+    ) unless VPNDetection::Bogon::is_address($ip);
 
     # A bogon is never sent, so it carries no user_agent.
     return Mojo::Promise->resolve(VPNDetection::Bogon::bogon_result($ip))
@@ -462,6 +469,13 @@ sub lookup_batch_p {
             $answers{$ip} = VPNDetection::Bogon::bogon_result($ip);
             next;
         }
+        # Text that is no address is still sent, for the API's error under it,
+        # but never touches the cache or the flights: `8.8.8.8\0curl` is the key
+        # of 8.8.8.8 asked with the agent `curl`.
+        if (!VPNDetection::Bogon::is_address($ip)) {
+            push @pending, $ip;
+            next;
+        }
         my $key = _key($ip, $agents{$ip});
         my $hit = $self->{cache} ? $self->{cache}->get($key) : undef;
         if ($hit) {
@@ -478,7 +492,8 @@ sub lookup_batch_p {
     }
     # Boarded before any chunk is built, so a lookup of one of these arriving
     # meanwhile waits for this batch's answer.
-    my %boarded = map { ($_ => $self->_board(_key($_, $agents{$_}))) } @pending;
+    my %boarded = map { ($_ => $self->_board(_key($_, $agents{$_}))) }
+        grep { VPNDetection::Bogon::is_address($_) } @pending;
     my @queue;
     push @queue, [splice @pending, 0, BATCH_MAX] while @pending;
 
@@ -565,7 +580,8 @@ sub _lookup_chunk_p {
             for my $ip (@$chunk) {
                 if (defined $results->{$ip} && !defined _nonconforming($LOOKUP, $results->{$ip}, [])) {
                     my $result = VPNDetection::Result->from_wire($results->{$ip});
-                    $self->{cache}->set(_key($ip, $agents->{$ip}), $result) if $self->{cache};
+                    $self->{cache}->set(_key($ip, $agents->{$ip}), $result)
+                        if $self->{cache} && VPNDetection::Bogon::is_address($ip);
                     # A capped entry is its error, as a failing address's is, and
                     # the batch returns with the others answered.
                     $answers{$ip} = _capped($result) || $result;
@@ -1082,9 +1098,11 @@ Returns a L<VPNDetection::Result>, or dies with a L<VPNDetection::Error>.
 C<retries> and C<timeout> are the per-call options, as they are on C<my_ip> and
 C<my_entitlement>.
 
-C<$ip> is a string, or an object that prints as one. C<undef>, an empty string or
-any other reference croaks, and so does such a reference in C<lookup_batch>'s
-list.
+C<$ip> is a string, or an object that prints as one. C<undef> or any other
+reference croaks, and so does such a reference in C<lookup_batch>'s list. Text
+that is no IPv4 or IPv6 address, the empty string included, dies with a
+C<bad_request> L<VPNDetection::Error> that has no status, and nothing is sent. A
+zone, as in C<fe80::1%eth0>, is taken on an IPv6 address.
 
 C<user_agent> is the C<User-Agent> header of the request you are deciding on:
 
