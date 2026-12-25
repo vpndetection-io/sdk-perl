@@ -29,6 +29,9 @@ use VPNDetectionIntegration::Tiers qw(@RUNGS skip_for);
 #      each tier without a key skips from inside the suite, so the skip and its
 #      reason land in the test output rather than in this script's preamble.
 #
+# A CPAN index that cannot be asked is neither: the run FAILS, since a skip would
+# end the check of what is published without anyone hearing of it.
+#
 # A third makes it a FAILURE: a tarball other than the one CPAN publishes. cpanm
 # resolves through whatever PERL_CPANM_OPT names, a mirror of someone's own
 # included, and a module loaded from local/ proves only that cpanm installed it,
@@ -37,6 +40,9 @@ use VPNDetectionIntegration::Tiers qw(@RUNGS skip_for);
 # Where that CHECKSUMS is read: cpanm's own default mirror, unless a rehearsal
 # against a stand-in for CPAN names another.
 my $CPAN = $ENV{CPAN_MIRROR} || 'https://www.cpan.org';
+
+# The index asked whether a distribution exists at all.
+my $INDEX = $ENV{CPAN_INDEX} || 'https://cpanmetadb.plackperl.org';
 
 my $MODULE = 'VPNDetection';
 my $ROOT = Cwd::abs_path(File::Spec->catdir(File::Basename::dirname(__FILE__), '..'));
@@ -83,8 +89,9 @@ sub required_version {
 }
 
 # What CPAN would actually resolve, asked with cpanm's own resolver so the answer
-# is what an install will see. A distribution that has never been released
-# answers "couldn't find", which is the state before the first tag.
+# is what an install will see. The index is asked first whether the distribution
+# exists, which it answers 404 before the first release: `cpanm --info` exits 1
+# alike for that and for an index it could not reach.
 #
 # The version has to be compared HERE. `cpanm --info Foo~>=99` answers with the
 # newest release and exits 0 even when nothing satisfies the range, so trusting
@@ -92,16 +99,19 @@ sub required_version {
 # install two steps later would notice.
 sub published_version {
     my ($floor) = @_;
-    my ($ok, $out) = capture(cpanm(), '--info', $MODULE);
-    if (!$ok) {
+    my $url = "$INDEX/v1.0/package/$MODULE";
+    my ($asked, $status) = capture(
+        'curl', '-sS', '--max-time', '60', '--retry', '3', '-o', '/dev/null', '-w', '%{http_code}', $url,
+    );
+    fail("cannot ask $url\n$status") unless $asked && ($status eq '200' || $status eq '404');
+    if ($status eq '404') {
         skip("$MODULE is not on CPAN, so there is no published distribution to test");
         return undef;
     }
+    my ($ok, $out) = capture(cpanm(), '--info', $MODULE);
+    fail("cpanm could not resolve $MODULE, which $url lists\n$out") unless $ok;
     my ($version) = $out =~ /\Q$MODULE\E-([0-9][0-9._]*)\.(?:tar\.gz|tgz|zip)/;
-    if (!defined $version) {
-        skip("cpanm resolved $MODULE to '$out', which names no version");
-        return undef;
-    }
+    fail("cpanm resolved $MODULE to '$out', which names no version") unless defined $version;
     if (!newer_or_same($version, $floor)) {
         skip("the newest published $MODULE is $version, and cpanfile asks for $floor or newer");
         return undef;
