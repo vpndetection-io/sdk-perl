@@ -66,12 +66,12 @@ my $ISPPROXY_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name confidence)), (map { [$_ => ['date']] } qw(first_seen last_seen)),
 ]];
 my $BOT_DETAIL = [fields => [
-    (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => [list => ['string']]] } qw(agents categories)),
+    (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => [list => ['string']], NOT_NULL] } qw(agents categories)),
     [verified => ['boolean']], (map { [$_ => ['string']] } qw(identity verified_by confidence)),
     (map { [$_ => ['date']] } qw(first_seen last_seen)),
 ]];
 my $PUBPROXY_DETAIL = [fields => [
-    [entry => ['boolean']], [exit => ['boolean']], [protocols => [list => ['string']]],
+    [entry => ['boolean']], [exit => ['boolean']], [protocols => [list => ['string']], NOT_NULL],
     [num_ports => ['integer']], [num_proxies => ['integer']], [last_seen => ['date']],
     [last_usable => ['string']],
 ]];
@@ -104,7 +104,7 @@ my $BITTORRENT_DETAIL = [fields => [
     (map { [$_ => ['boolean']] } qw(verified id_matches_ip indexer)),
     (map { [$_ => ['date']] } qw(first_seen last_seen)), [last_reachable => ['string']],
     (map { [$_ => ['integer']] } qw(days_seen num_ports peak_num_ports)),
-    [clients => [list => ['string']]],
+    [clients => [list => ['string']], NOT_NULL],
 ]];
 # Where the address is and the AS announcing it carry every member whenever they
 # are present, bar the ones a plan may leave out.
@@ -798,8 +798,8 @@ sub _bounded_p {
 }
 
 # One dataset transfer. Every chunk is handed to $on_chunk and none is kept, so a
-# body costs the same in memory whether it is 10 KB or 1.79 GB. Resolves with the
-# number of bytes handed over.
+# body costs the same in memory however large it is. Resolves with the number of
+# bytes handed over.
 sub _stream_p {
     my ($self, $url, $on_chunk) = @_;
     # Built here rather than through _get_p, which is the only place the API key

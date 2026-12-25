@@ -63,4 +63,20 @@ subtest 'unreadable' => sub {
     }
 };
 
+subtest 'a null list inside a detail object is unreadable too' => sub {
+    for my $case ([bot => 'agents'], [bot => 'categories'], [pubproxy => 'protocols'], [bittorrent => 'clients']) {
+        my ($detail, $member) = @$case;
+        $text = qq({"ip":"8.8.8.8","$detail":{"$member":null}});
+        my ($answer, $error, $sent) = lookup();
+        my $name = "$detail.$member of null";
+        ok(!defined $answer, "$name: the call fails") or next;
+        is(ref $error && $error->kind, 'server_error', "$name: server_error");
+        is($sent, 2, "$name: retried");
+
+        $text = qq({"ip":"8.8.8.8","$detail":{"$member":[]}});
+        ($answer) = lookup();
+        ok($answer, "$detail.$member empty: answered");
+    }
+};
+
 done_testing();
