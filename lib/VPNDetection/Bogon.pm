@@ -20,7 +20,8 @@ our $VERSION = '4.1.4';
 # (fe80::1%eth0) is left out of the judgment.
 sub is_bogon {
     my ($ip) = @_;
-    return 0 unless defined $ip && length $ip;
+    # A NUL is looked for before the zone is cut, which would take it along.
+    return 0 unless defined $ip && length $ip && index($ip, "\0") < 0;
 
     $ip = unmapped(_unzoned($ip));
     my $v6 = index($ip, ':') >= 0;
@@ -127,11 +128,13 @@ sub _mask {
     return $mask . "\x00" x ($width - length $mask);
 }
 
-# inet_pton is strict: it rejects a prefix, a shortened dotted quad and junk, so
-# no separate validation is needed. It dies rather than returning undef on some
+# inet_pton is strict: it rejects a prefix, a shortened dotted quad and junk. It
+# stops at a NUL though, reading what comes before one as the whole, so text
+# holding one is refused first. It dies rather than returning undef on some
 # platforms, hence the eval.
 sub _pton {
     my ($family, $ip) = @_;
+    return undef if index($ip, "\0") >= 0;
     my $packed = eval { inet_pton($family, $ip) };
     return undef unless defined $packed;
     return $packed;
