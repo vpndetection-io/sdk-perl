@@ -100,10 +100,12 @@ sub required_version {
 sub published_version {
     my ($floor) = @_;
     my $url = "$INDEX/v1.0/package/$MODULE";
-    my ($asked, $status) = capture(
+    my ($asked, $answer) = capture(
         'curl', '-sS', '--max-time', '60', '--retry', '3', '-o', '/dev/null', '-w', '%{http_code}', $url,
     );
-    fail("cannot ask $url\n$status") unless $asked && ($status eq '200' || $status eq '404');
+    # The status is the last thing curl prints: a failed attempt it retried is reported ahead of it.
+    my ($status) = $answer =~ /([0-9]{3})\z/;
+    fail("cannot ask $url\n$answer") unless $asked && defined $status && $status =~ /\A(?:200|404)\z/;
     if ($status eq '404') {
         skip("$MODULE is not on CPAN, so there is no published distribution to test");
         return undef;
