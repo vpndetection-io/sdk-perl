@@ -24,8 +24,8 @@ WriteMakefile(
         # Mojolicious makes TLS optional; the default base URL is HTTPS, so we do not.
         'IO::Socket::SSL' => '2.009',
         # The PKCE verifier's random bytes, which core perl has no secure source
-        # for. 2.00 is the first release with CVE-2026-92292 fixed.
-        'Net::SSLeay' => '2.00',
+        # for. IO::Socket::SSL 2.009 already requires this version.
+        'Net::SSLeay' => '1.46',
     },
     # Safe to declare rather than fold into PREREQ_PM: TEST_REQUIRES needs
     # ExtUtils::MakeMaker 6.64, and perl 5.022000 already shipped 7.04_01.
