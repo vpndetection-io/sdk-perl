@@ -11,7 +11,7 @@ Look IP addresses up from Perl, in a script over last night's log or a mail filt
 cpanm VPNDetection
 ```
 
-It runs on Perl 5.22 and newer. TLS comes from `IO::Socket::SSL`, over `Net::SSLeay` 2.00 or newer. Where your system's `Net::SSLeay` is older, installing builds it, which wants a C compiler and the OpenSSL and zlib headers (on Debian and Ubuntu, `apt-get install build-essential libssl-dev zlib1g-dev`). The scripts here read an API key from `VPNDETECTION_API_KEY`, and [you can have one](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl) for nothing, with no card.
+It runs on Perl 5.22 and newer. TLS comes from `IO::Socket::SSL`, which wants a C compiler unless you take it from your system first (`apt-get install libio-socket-ssl-perl`). The scripts here read an API key from `VPNDETECTION_API_KEY`, and [you can have one](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl) for nothing, with no card.
 
 Postfix can ask a script about every message before it takes it. It writes `name=value` lines and an empty one, and the script prints what to do. This one refuses mail that arrives over Tor, and marks mail from a VPN for the spam filter to look at twice:
 
