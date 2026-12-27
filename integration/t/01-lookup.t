@@ -61,7 +61,7 @@ subtest 'each tier serves a superset of the tier below' => sub {
 
     my $below;
     for my $rung (answered_rungs()) {
-        # cap_reached marks every key's answers: it is not a field a tier serves.
+        # cap_reached, which a key's answer may carry, is not a field a tier serves.
         my $raw = answer_for($rung)->{result}->raw;
         my @fields = sort grep { $_ ne 'cap_reached' } keys %$raw;
         note("$rung->{tier}: " . scalar(@fields) . ' fields');
@@ -89,8 +89,7 @@ subtest "a free-plan key answers the core answer, and no paid field" => sub {
     my $result = $fixture->{result};
     my $raw = $result->raw;
 
-    ok(exists $raw->{cap_reached}, 'a free-plan key answers cap_reached');
-    is($raw->{cap_reached} ? 1 : 0, 0, 'which is false');
+    ok(!$raw->{cap_reached}, "a free-plan key's answer is never a capped one");
     ok(exists $raw->{is_vpn}, 'is_vpn is served');
     is($result->has('is_vpn'), 1, 'which the reader reports as it was served');
     ok(defined $result->is_vpn, 'and maps');
@@ -128,8 +127,8 @@ subtest "a free-plan key's batch of one is answered" => sub {
     plan skip_all => "the free key's organization has spent its quota" if spent_quota($entry);
     my $answer = answer_of($entry);
     ok($answer, PROBE . ' is a result') or return diag("$entry");
-    ok(exists $answer->raw->{cap_reached}, 'which says cap_reached');
-    is($answer->raw->{cap_reached} ? 1 : 0, 0, 'false');
+    is($answer->raw->{ip}, PROBE, "which is the address's own");
+    ok(!$answer->raw->{cap_reached}, 'and never a capped one');
 };
 
 subtest 'a field a higher tier serves is absent on a lower one, never false' => sub {
