@@ -205,7 +205,7 @@ sub new {
         unless _is_web_url($base_url) || $base_url =~ m{\Ahttp\+unix://[^/?#]}i
         || (_is_path($base_url) && $ua->server->app);
     # Every call of such a URL fails, and the sign-in link would carry the password.
-    Carp::croak('VPNDetection->new: base_url holds a login that cannot be read; percent-encode its @ / ? and #')
+    Carp::croak('VPNDetection->new: base_url holds a login that cannot be read; percent-encode its @ / \ ? and #')
         if _is_misread_login($base_url);
 
     my $self = bless {
@@ -1005,7 +1005,7 @@ sub _is_web_url {
     return $url->protocol =~ /\Ahttps?\z/ && length($url->host // '') ? 1 : 0;
 }
 
-# Whether a login holds a `@`, `/`, `?` or `#` written as itself, which ends the
+# Whether a login holds a `@`, `/`, `\`, `?` or `#` written as itself, which ends the
 # host early. What is left to name the host then holds a `@` or the `:` of the
 # password, a bracketed IPv6 address having its colons; or the `@` is left in a
 # query or a fragment, which every path the client appends would fall into; or a
@@ -1016,6 +1016,9 @@ sub _is_misread_login {
     my ($base) = @_;
     return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
     return 1 if $base =~ /[?#].*\@/s;
+    # Mojolicious ends a host at a backslash from 9.56, so `CORP\bob:pw@host` reads
+    # as the host `CORP`, and the password as a path.
+    return 1 if $base =~ m{\Ahttps?://[^/?#]*\\[^/?#]*\@}i;
     # A login and another `@` after it: `bob:p@ss/word@host` reads as the host `ss`.
     return 1 if $base =~ m{\Ahttps?://[^/\\?#]*\@[^/\\?#]*[/\\].*\@}is;
     return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
@@ -1120,7 +1123,7 @@ L<Mojolicious::Lite> one.
 
 A user and password in it are sent as Basic authentication where no API key is,
 and are left out of L<VPNDetection::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
-and of a dump of the client. Percent-encode a C<@>, C</>, C<?> or C<#> in them.
+and of a dump of the client. Percent-encode a C<@>, C</>, C<\>, C<?> or C<#> in them.
 Written as itself it ends the host early, and C<new> croaks on what is left, a
 URL with a login and a second C<@> included (write one in its path as C<%40>),
 except where the digits before a C</> read as a port, or a login with no colon as
