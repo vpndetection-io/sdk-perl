@@ -341,7 +341,7 @@ sub _send_p {
     my $client = $self->{client};
     my $url = $client->_url($path);
     return $client->_retry_p($retries, sub {
-        my $ua = $client->{ua};
+        my $ua = $client->_hidden->{ua};
         my %headers = (Accept => 'application/json');
         # Mojo's form generator sends a `+` in a value as %2B and a space as `+`.
         my $tx = defined $json ? $ua->build_tx(POST => $url => \%headers => json => $json)

@@ -289,7 +289,7 @@ sub _location {
         kind => 'server_error', status => $res->code,
         message => 'the API redirected to a Location that is not an http or https URL',
     ) unless VPNDetection::_is_web_url($location)
-        || (VPNDetection::_is_path($client->{base_url}) && VPNDetection::_is_path($location));
+        || (VPNDetection::_is_path($client->_hidden->{base_url}) && VPNDetection::_is_path($location));
     return $location;
 }
 
