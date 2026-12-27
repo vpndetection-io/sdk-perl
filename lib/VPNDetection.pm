@@ -204,6 +204,9 @@ sub new {
     Carp::croak('VPNDetection->new: base_url must be an http or https URL')
         unless _is_web_url($base_url) || $base_url =~ m{\Ahttp\+unix://[^/?#]}i
         || (_is_path($base_url) && $ua->server->app);
+    # Every call of such a URL fails, and the sign-in link would carry the password.
+    Carp::croak('VPNDetection->new: base_url holds a login that cannot be read; percent-encode its @ / ? and #')
+        if _is_misread_login($base_url);
 
     my $self = bless {
         # Kept out of a dump's sight (see VPNDetection::Hidden). The flights are
@@ -1002,6 +1005,19 @@ sub _is_web_url {
     return $url->protocol =~ /\Ahttps?\z/ && length($url->host // '') ? 1 : 0;
 }
 
+# Whether a login holds a `@`, `/`, `?` or `#` written as itself, which ends the
+# host early. What is left to name the host then holds a `@` or the `:` of the
+# password, a bracketed IPv6 address having its colons; or the `@` is left in a
+# query or a fragment, which every path the client appends would fall into. A
+# password of digits before a `/` reads as a port, and cannot be told from a path
+# holding a `@`, which works.
+sub _is_misread_login {
+    my ($base) = @_;
+    return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
+    return 1 if $base =~ /[?#].*\@/s;
+    return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
+}
+
 # Whether a base URL or a link is a path, the empty one that `/` trims to
 # included, which only an application inside the user agent serves.
 sub _is_path {
@@ -1098,6 +1114,13 @@ Defaults to C<https://api.vpndetection.io>. An C<http>, C<https> or
 C<http+unix> URL with a host; anything else croaks here. A path, C</> included,
 is taken only where an application serves it, C<ua>'s own or a
 L<Mojolicious::Lite> one.
+
+A user and password in it are sent as Basic authentication where no API key is,
+and are left out of L<VPNDetection::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
+and of a dump of the client. Percent-encode a C<@>, C</>, C<?> or C<#> in them.
+Written as itself it ends the host early, and C<new> croaks on what is left,
+except where the digits before a C</> read as a port, or a login with no colon as
+the host: such a URL cannot be told from one whose path holds a C<@>.
 
 =item cache_size
 
