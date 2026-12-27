@@ -829,6 +829,7 @@ sub _stream_p {
     # MOJO_MAX_MESSAGE_SIZE lowers it for every response in the process, on a
     # machine whose environment we do not own.
     $tx->res->max_message_size(0);
+    $self->_unbind($tx);
 
     my $received = 0;
     my $stopped;
@@ -921,6 +922,24 @@ sub _start_p {
     return $promise->catch(sub {
         die VPNDetection::Error->new(kind => 'network', message => "$_[0]");
     });
+}
+
+# Lifts the bound a request behind an HTTPS proxy is given late. From Mojolicious
+# 9.56 one is armed again, with the agent's own request_timeout, once the proxy has
+# answered CONNECT, long after _start_p put that back: a transfer was cut off at the
+# client's timeout. Mojo has no public way to lift it, so this reaches for the timer
+# where Mojo keeps it, and does nothing should that move.
+sub _unbind {
+    my ($self, $tx) = @_;
+    my $ua = $self->_hidden->{ua};
+    Scalar::Util::weaken($ua);
+    $tx->on(connection => sub {
+        my (undef, $id) = @_;
+        my $held = $ua && ref $ua->{connections} eq 'HASH' ? $ua->{connections}{$id} : undef;
+        return unless ref $held eq 'HASH' && $held->{timeout} && $held->{ioloop};
+        $held->{ioloop}->remove(delete $held->{timeout});
+    });
+    return;
 }
 
 sub _hidden {
@@ -1018,7 +1037,7 @@ sub _is_misread_login {
     return 1 if $base =~ /[?#].*\@/s;
     # Mojolicious ends a host at a backslash from 9.56, so `CORP\bob:pw@host` reads
     # as the host `CORP`, and the password as a path.
-    return 1 if $base =~ m{\Ahttps?://[^/?#]*\\[^/?#]*\@}i;
+    return 1 if $base =~ m{\Ahttps?://[^/?#]*\\.*\@}is;
     # A login and another `@` after it: `bob:p@ss/word@host` reads as the host `ss`.
     return 1 if $base =~ m{\Ahttps?://[^/\\?#]*\@[^/\\?#]*[/\\].*\@}is;
     return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
