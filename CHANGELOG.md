@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 3.3.2 are described by their release commits.
 
+## 4.2.3 - 2026-12-27
+
+### Fixes
+
+- Require Mojolicious 9.56, which keeps a proxy's password from the API ([`46bdce0`](https://github.com/vpndetection-io/sdk-perl/commit/46bdce06769091ce8674c5630a513d26e3c6c687))
+
 ## 4.2.2 - 2026-12-27
 
 ### Fixes
