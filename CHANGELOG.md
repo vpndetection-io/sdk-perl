@@ -8,6 +8,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 - Require Mojolicious 9.56, which keeps a proxy's password from the API ([`46bdce0`](https://github.com/vpndetection-io/sdk-perl/commit/46bdce06769091ce8674c5630a513d26e3c6c687))
 - Refuse a base URL whose login holds an unescaped backslash ([`452bea8`](https://github.com/vpndetection-io/sdk-perl/commit/452bea8f301fd2a67f2900f239e0ca4a91903815))
+- Let a download through an HTTPS proxy outlast the timeout again ([`20e2fbf`](https://github.com/vpndetection-io/sdk-perl/commit/20e2fbfaacb63087236945285c79d92778da5cc0))
 
 ## 4.2.2 - 2026-12-27
 
