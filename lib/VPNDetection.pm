@@ -46,13 +46,15 @@ my %OPTIONS = map { $_ => 1 } qw(
 );
 
 # The shapes of the answers, from the pinned spec's schemas: a member it requires
-# and never sends as null is required, a nullable or optional one may be absent
-# or null, and every one present has the spec's type at every depth, a `date` or
+# and never sends as null is required, a nullable or optional one may be absent,
+# and every one present has the spec's type at every depth, a `date` or
 # `date-time` RFC 3339's on a day that exists. A detail is as optional as the plan
 # makes it, so `{}` is one. A field's third element is 1 for a member that is
-# required, and NOT_NULL for one an answer may lack (a plan without it) but never
-# serves as null, which no object or list of a lookup's answer does.
-use constant NOT_NULL => 2;
+# required. A shape marked NO_NULLS, a lookup's answer, refuses a served null in
+# any member at any depth: read as absent, or as false, it would say something
+# the API never said. The other shapes read a null in an optional member as an
+# absent one.
+use constant NO_NULLS => 1;
 
 my $VPN_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']],
@@ -66,12 +68,12 @@ my $ISPPROXY_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name confidence)), (map { [$_ => ['date']] } qw(first_seen last_seen)),
 ]];
 my $BOT_DETAIL = [fields => [
-    (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => [list => ['string']], NOT_NULL] } qw(agents categories)),
+    (map { [$_ => ['string']] } qw(provider provider_name)), (map { [$_ => [list => ['string']]] } qw(agents categories)),
     [verified => ['boolean']], (map { [$_ => ['string']] } qw(identity verified_by confidence)),
     (map { [$_ => ['date']] } qw(first_seen last_seen)),
 ]];
 my $PUBPROXY_DETAIL = [fields => [
-    [entry => ['boolean']], [exit => ['boolean']], [protocols => [list => ['string']], NOT_NULL],
+    [entry => ['boolean']], [exit => ['boolean']], [protocols => [list => ['string']]],
     [num_ports => ['integer']], [num_proxies => ['integer']], [last_seen => ['date']],
     [last_usable => ['string']],
 ]];
@@ -104,7 +106,7 @@ my $BITTORRENT_DETAIL = [fields => [
     (map { [$_ => ['boolean']] } qw(verified id_matches_ip indexer)),
     (map { [$_ => ['date']] } qw(first_seen last_seen)), [last_reachable => ['string']],
     (map { [$_ => ['integer']] } qw(days_seen num_ports peak_num_ports)),
-    [clients => [list => ['string']], NOT_NULL],
+    [clients => [list => ['string']]],
 ]];
 # Where the address is and the AS announcing it carry every member whenever they
 # are present, bar the ones a plan may leave out.
@@ -118,7 +120,7 @@ my $LOCATION = [fields => [
 ]];
 my $ASN = [fields => [
     [asn => ['integer'], 1], (map { [$_ => ['string'], 1] } qw(name domain prefix country rpki_status)),
-    [type => ['string'], NOT_NULL],
+    [type => ['string']],
 ]];
 my $COMPANY = [fields => [(map { [$_ => ['string'], 1] } qw(name domain)), (map { [$_ => ['string']] } qw(type country))]];
 my $ABUSE = [fields => [
@@ -126,23 +128,23 @@ my $ABUSE = [fields => [
     [validated => ['boolean']],
 ]];
 our $LOOKUP = [fields => [
-    [ip => ['string'], 1], [is_vpn => ['boolean'], NOT_NULL], [is_bogon => ['boolean']],
+    [ip => ['string'], 1], [is_vpn => ['boolean']], [is_bogon => ['boolean']],
     (map { [$_ => ['boolean']] } qw(
         is_hosting is_relay is_tor is_cdn is_bot is_resproxy is_dcproxy is_mobproxy is_ispproxy
         is_pubproxy is_anycast is_carrier is_satellite is_ssh is_smtp is_web is_dns_resolver is_bittorrent
         cap_reached
     )),
-    [vpn => $VPN_DETAIL, NOT_NULL],
-    (map { [$_ => $CLASS_DETAIL, NOT_NULL] } qw(hosting relay tor cdn)), [bot => $BOT_DETAIL, NOT_NULL],
-    (map { [$_ => $PROXY_DETAIL, NOT_NULL] } qw(resproxy dcproxy mobproxy)),
-    [ispproxy => $ISPPROXY_DETAIL, NOT_NULL], [pubproxy => $PUBPROXY_DETAIL, NOT_NULL],
-    [carrier => $CARRIER_DETAIL, NOT_NULL], [satellite => $SATELLITE_DETAIL, NOT_NULL],
-    [ssh => $SSH_DETAIL, NOT_NULL], [smtp => $SMTP_DETAIL, NOT_NULL], [web => [list => $WEB_ROW], NOT_NULL],
-    [dns_resolver => $DNS_RESOLVER_DETAIL, NOT_NULL], [bittorrent => $BITTORRENT_DETAIL, NOT_NULL],
-    [location => $LOCATION, NOT_NULL], [asn => $ASN, NOT_NULL], [company => $COMPANY, NOT_NULL],
-    [hostname => ['string']], [abuse => $ABUSE, NOT_NULL],
-    [user_agent => [fields => [map { [$_ => ['string'], 1] } qw(agent kind verdict)]], NOT_NULL],
-]];
+    [vpn => $VPN_DETAIL],
+    (map { [$_ => $CLASS_DETAIL] } qw(hosting relay tor cdn)), [bot => $BOT_DETAIL],
+    (map { [$_ => $PROXY_DETAIL] } qw(resproxy dcproxy mobproxy)),
+    [ispproxy => $ISPPROXY_DETAIL], [pubproxy => $PUBPROXY_DETAIL],
+    [carrier => $CARRIER_DETAIL], [satellite => $SATELLITE_DETAIL],
+    [ssh => $SSH_DETAIL], [smtp => $SMTP_DETAIL], [web => [list => $WEB_ROW]],
+    [dns_resolver => $DNS_RESOLVER_DETAIL], [bittorrent => $BITTORRENT_DETAIL],
+    [location => $LOCATION], [asn => $ASN], [company => $COMPANY],
+    [hostname => ['string']], [abuse => $ABUSE],
+    [user_agent => [fields => [map { [$_ => ['string'], 1] } qw(agent kind verdict)]]],
+], NO_NULLS];
 our $BATCH_ERROR = [fields => [[status => ['integer'], 1], [error => ['string'], 1]]];
 # Each entry is judged alone, by _lookup_chunk_p.
 our $BATCH = [fields => [[results => [map_of => ['any']], 1], [errors => [map_of => ['any']], 1]]];
@@ -314,7 +316,7 @@ sub lookup_p {
 }
 
 # The error a capped answer raises, or undef for any other: only a true
-# cap_reached is capped, so false, null, absent and a bogon's answer are not.
+# cap_reached is capped, so false, absent and a bogon's answer are not.
 sub _capped {
     my ($result) = @_;
     return $result->cap_reached ? VPNDetection::Error->capped($result) : undef;
@@ -677,8 +679,9 @@ sub _json_p {
 # decoded it into, as VPNDetection::Oauth does, since nothing else in Perl tells
 # `"7"` from `7`. No list entry or map value may be null, bar a batch entry.
 sub _nonconforming {
-    my ($shape, $value, $at) = @_;
-    my ($kind, $inner) = @$shape;
+    my ($shape, $value, $at, $no_nulls) = @_;
+    my ($kind, $inner, $marked) = @$shape;
+    $no_nulls ||= $marked;
     my $wrong = sub { 'the API answered ' . (@$at ? join('.', @$at) : 'the answer') . ' of the wrong type' };
     # A batch entry, a null one included, is judged by _lookup_chunk_p.
     return undef if $kind eq 'any';
@@ -707,7 +710,7 @@ sub _nonconforming {
     if ($kind eq 'list') {
         return $wrong->() unless ref $value eq 'ARRAY';
         for my $i (0 .. $#$value) {
-            my $w = _nonconforming($inner, $value->[$i], [@$at, $i]);
+            my $w = _nonconforming($inner, $value->[$i], [@$at, $i], $no_nulls);
             return $w if defined $w;
         }
         return undef;
@@ -715,7 +718,7 @@ sub _nonconforming {
     if ($kind eq 'map_of') {
         return $wrong->() unless ref $value eq 'HASH';
         for my $key (sort keys %$value) {
-            my $w = _nonconforming($inner, $value->{$key}, [@$at, $key]);
+            my $w = _nonconforming($inner, $value->{$key}, [@$at, $key], $no_nulls);
             return $w if defined $w;
         }
         return undef;
@@ -725,14 +728,14 @@ sub _nonconforming {
         my ($name, $member_shape, $required) = @$field;
         if (!defined $value->{$name}) {
             my $there = exists $value->{$name};
-            my $refused = !$required ? 0
-                : $required == NOT_NULL ? $there
+            my $refused = $no_nulls && $there ? 1
+                : !$required ? 0
                 : $required == VPNDetection::Database::SENT ? !$there
                 : 1;
             return 'the API answered with no ' . join('.', @$at, $name) if $refused;
             next;
         }
-        my $w = _nonconforming($member_shape, $value->{$name}, [@$at, $name]);
+        my $w = _nonconforming($member_shape, $value->{$name}, [@$at, $name], $no_nulls);
         return $w if defined $w;
     }
     return undef;
