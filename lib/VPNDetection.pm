@@ -1008,13 +1008,16 @@ sub _is_web_url {
 # Whether a login holds a `@`, `/`, `?` or `#` written as itself, which ends the
 # host early. What is left to name the host then holds a `@` or the `:` of the
 # password, a bracketed IPv6 address having its colons; or the `@` is left in a
-# query or a fragment, which every path the client appends would fall into. A
+# query or a fragment, which every path the client appends would fall into; or a
+# password holding both a `@` and a `/` leaves a second `@` in the path. A
 # password of digits before a `/` reads as a port, and cannot be told from a path
 # holding a `@`, which works.
 sub _is_misread_login {
     my ($base) = @_;
     return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
     return 1 if $base =~ /[?#].*\@/s;
+    # A login and another `@` after it: `bob:p@ss/word@host` reads as the host `ss`.
+    return 1 if $base =~ m{\Ahttps?://[^/\\?#]*\@[^/\\?#]*[/\\].*\@}is;
     return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
 }
 
@@ -1118,7 +1121,8 @@ L<Mojolicious::Lite> one.
 A user and password in it are sent as Basic authentication where no API key is,
 and are left out of L<VPNDetection::Oauth/authorization_url($client_id, $redirect_uri, $code_challenge, %options)>
 and of a dump of the client. Percent-encode a C<@>, C</>, C<?> or C<#> in them.
-Written as itself it ends the host early, and C<new> croaks on what is left,
+Written as itself it ends the host early, and C<new> croaks on what is left, a
+URL with a login and a second C<@> included (write one in its path as C<%40>),
 except where the digits before a C</> read as a port, or a login with no colon as
 the host: such a URL cannot be told from one whose path holds a C<@>.
 
