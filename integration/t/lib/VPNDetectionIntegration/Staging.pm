@@ -38,9 +38,9 @@ our %MEMBERS = (
     relay => { required => \@CLASS_KEYS, optional => [] },
     tor => { required => \@CLASS_KEYS, optional => [] },
     cdn => { required => \@CLASS_KEYS, optional => [] },
-    resproxy => { required => \@PROXY_KEYS, optional => [] },
+    resproxy => { required => \@PROXY_KEYS, optional => ['match'] },
     dcproxy => { required => \@PROXY_KEYS, optional => [] },
-    mobproxy => { required => \@PROXY_KEYS, optional => [] },
+    mobproxy => { required => \@PROXY_KEYS, optional => ['match'] },
     ispproxy => {
         required => [qw(provider provider_name first_seen last_seen confidence)], optional => [], since => '4.1.0',
     },

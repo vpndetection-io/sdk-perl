@@ -99,6 +99,8 @@ $answer->has('is_resproxy');               # 0 there, and 1 on a plan with the f
 ($answer->vpn // {})->{provider_name};     # undef there, "Mullvad" on a paid plan
 ```
 
+Where your plan answers the proxy objects, `resproxy` and `mobproxy` also say in `match` how the address matched. `address` means this very address was in the proxy network; `block`, on IPv6 alone, means another address in the same home's or phone's /64 was, in the last 7 days, so ask for more rather than refuse.
+
 Ask `has` once, when the script starts, if a rule depends on the field ([which plan has what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-perl#a-missing-field-is-not-false)). Without the `// {}`, the last line dies on a free key with `Can't use an undefined value as a HASH reference`. Call the methods and leave the hash inside alone, because `$answer->is_vpnn` dies and names the typo where `$answer->{is_vpnn}` is a silent `undef`.
 
 ## Read last night's sign-ins

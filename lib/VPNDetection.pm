@@ -60,8 +60,11 @@ my $VPN_DETAIL = [fields => [
     (map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']],
 ]];
 my $CLASS_DETAIL = [fields => [(map { [$_ => ['string']] } qw(provider provider_name confidence)), [last_seen => ['date']]]];
+# Shared by the three proxy kinds, as the spec has it: the API puts `match` on the
+# residential and mobile ones only, and may extend its values, so a string.
 my $PROXY_DETAIL = [fields => [
-    [provider => ['string']], [provider_name => ['string']], (map { [$_ => ['date']] } qw(first_seen last_seen)),
+    (map { [$_ => ['string']] } qw(match provider provider_name)),
+    (map { [$_ => ['date']] } qw(first_seen last_seen)),
     (map { [$_ => ['integer']] } qw(hits hits_days_pct providers_num)),
 ]];
 my $ISPPROXY_DETAIL = [fields => [
