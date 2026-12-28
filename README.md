@@ -143,7 +143,7 @@ perl sign-ins.pl /var/log/mail.log.1
 
 Two mailboxes from one Tor node in one night is worth a phone call. Ann's VPN by itself may be how she always reads her mail.
 
-`lookup_batch` sends 1,000 addresses in a request, several requests side by side, and returns a hash reference from each address to its answer. **An address that failed has a `VPNDetection::Error` there**, so ask `isa` before you read a flag. Batches need a paid plan, and without one two addresses or more are a `bad_request`. This line does the same with a free key, one address after another:
+`lookup_batch` sends up to 1,000 addresses and 3 MB in a request, several requests side by side, and returns a hash reference from each address to its answer. **An address that failed has a `VPNDetection::Error` there**, so ask `isa` before you read a flag. Batches need a paid plan, and without one two addresses or more are a `bad_request`. This line does the same with a free key, one address after another:
 
 ```perl
 my $answers = { map { $_ => eval { $client->lookup($_) } || $@ } keys %mailboxes };
