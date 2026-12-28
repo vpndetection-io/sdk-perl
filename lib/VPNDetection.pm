@@ -871,7 +871,6 @@ sub _stream_p {
     # MOJO_MAX_MESSAGE_SIZE lowers it for every response in the process, on a
     # machine whose environment we do not own.
     $tx->res->max_message_size(0);
-    $self->_unbind($tx);
 
     my $received = 0;
     my $stopped;
@@ -956,32 +955,53 @@ sub _start_p {
     my ($self, $tx, $timeout) = @_;
     my $ua = $self->_hidden->{ua};
     my $bound = $ua->request_timeout;
-    $ua->request_timeout(defined $timeout ? 0 + $timeout : $self->{timeout});
+    # A number, for the reason new gives: a per-call '0.0' is otherwise a timer
+    # that fires at once.
+    my $limit = defined $timeout ? 0 + $timeout : $self->{timeout};
+    my $watch = _bound_tunnel($ua, $tx, $limit);
+    $ua->request_timeout($limit);
     my $promise = eval { $ua->start_p($tx) };
     my $failed = $@;
     $ua->request_timeout($bound);
+    $ua->unsubscribe(start => $watch);
     die VPNDetection::Error->wrap($failed) unless $promise;
     return $promise->catch(sub {
         die VPNDetection::Error->new(kind => 'network', message => "$_[0]");
     });
 }
 
-# Lifts the bound a request behind an HTTPS proxy is given late. From Mojolicious
-# 9.56 one is armed again, with the agent's own request_timeout, once the proxy has
-# answered CONNECT, long after _start_p put that back: a transfer was cut off at the
-# client's timeout. Mojo has no public way to lift it, so this reaches for the timer
-# where Mojo keeps it, and does nothing should that move.
-sub _unbind {
-    my ($self, $tx) = @_;
-    my $ua = $self->_hidden->{ua};
+# From Mojolicious 9.56 a request sent through an HTTPS proxy is given a second
+# time limit once the proxy has answered CONNECT, taken from the agent's
+# request_timeout, which _start_p has put back by then: a transfer was cut off at
+# the client's timeout, and a call's own was replaced by it. Mojo has no public
+# way to set that limit, so on the tick after CONNECT finishes, and before the TLS
+# handshake ends, the timer of this request's connection is replaced, where Mojo
+# keeps it, by one ending at the call's own deadline, or by none. Should Mojo move
+# it, nothing is done. Returns the handler to unsubscribe once the request is
+# handed over, which is when its CONNECT has started.
+sub _bound_tunnel {
+    my ($ua, $tx, $limit) = @_;
+    my $deadline = Mojo::Util::steady_time() + $limit;
     Scalar::Util::weaken($ua);
-    $tx->on(connection => sub {
-        my (undef, $id) = @_;
-        my $held = $ua && ref $ua->{connections} eq 'HASH' ? $ua->{connections}{$id} : undef;
-        return unless ref $held eq 'HASH' && $held->{timeout} && $held->{ioloop};
-        $held->{ioloop}->remove(delete $held->{timeout});
+    Scalar::Util::weaken($tx);
+    my $rebound = sub {
+        return unless $ua && $tx && ref $ua->{connections} eq 'HASH';
+        for my $id (keys %{ $ua->{connections} }) {
+            my $held = $ua->{connections}{$id};
+            next unless ref $held eq 'HASH' && $held->{ioloop} && ref $held->{tx} && $held->{tx} == $tx;
+            $held->{ioloop}->remove(delete $held->{timeout}) if $held->{timeout};
+            next unless $limit;
+            my $left = $deadline - Mojo::Util::steady_time();
+            $held->{timeout} = $held->{ioloop}->timer(($left > 0 ? $left : 0) => sub {
+                $ua->_error($id, 'Request timeout') if $ua;
+            });
+        }
+    };
+    return $ua->on(start => sub {
+        my (undef, $started) = @_;
+        return unless uc $started->req->method eq 'CONNECT';
+        $started->on(finish => sub { Mojo::IOLoop->next_tick($rebound) });
     });
-    return;
 }
 
 sub _hidden {
