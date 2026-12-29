@@ -1095,7 +1095,10 @@ sub _is_misread_login {
     my ($base) = @_;
     return 1 if $base =~ m{\A(?:https?|http\+unix)://[^/\\?#]*[/\\?#].*\@}is;
     return 0 unless index($base, '@') >= 0 && $base =~ m{\Ahttps?://}i;
-    return (Mojo::URL->new($base)->host // '') =~ /\A[^\[]*[\@:]/ ? 1 : 0;
+    my $host = Mojo::URL->new($base)->host // '';
+    # Only a whole bracketed address has colons of its own: a `[` in a password
+    # can open a host too.
+    return $host =~ /\@/ || ($host =~ /:/ && $host !~ /\A\[[^\[\]]*\]\z/) ? 1 : 0;
 }
 
 # Whether a base URL or a link is a path, the empty one that `/` trims to

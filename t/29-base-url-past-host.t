@@ -63,6 +63,7 @@ subtest 'an @ after the host' => sub {
     for my $base (
         'HTTPS://alice:123/456@proxy.example.test', 'https://alice:123//@gateway',
         'https://bob:p@ss@proxy.example.test', 'http+unix://%2Ftmp%2Fx.sock/@edge',
+        'https://bob:p@[ss@proxy.example.test', 'https://bob:p@[s:s',
     ) {
         is(refusal($base), $AT, "$base: refused");
     }
