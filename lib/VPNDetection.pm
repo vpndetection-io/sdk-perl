@@ -1080,10 +1080,11 @@ sub _base_url {
     return $url;
 }
 
-# Whether a string is a whole http or https URL, with a host.
+# Whether a string is a whole http or https URL, with a host. A port past 65535 is
+# refused, since a connection is made to that number modulo 65536.
 sub _is_web_url {
     my $url = Mojo::URL->new(shift);
-    return $url->protocol =~ /\Ahttps?\z/ && length($url->host // '') ? 1 : 0;
+    return $url->protocol =~ /\Ahttps?\z/ && length($url->host // '') && ($url->port // 0) <= 65535 ? 1 : 0;
 }
 
 # Whether a base URL holds an `@` that may belong to a password. A `/`, `\`, `?` or

@@ -9,10 +9,12 @@ use VPNDetectionTest;
 use VPNDetectionTest::Origin;
 
 # A `/`, `\`, `?` or `#` written as itself in a password ends the host early, and
-# the API key would go to what is left of it. So `new` takes no `@` after a host.
+# the API key would go to what is left of it. So `new` takes no `@` after a host,
+# and no port past 65535, which a connection is made to modulo 65536.
 
 my $AT = 'VPNDetection->new: base_url has an @ that cannot be read; write one after the host as %40, '
     . 'and percent-encode an @ / \\ ? or # in a password';
+my $URL = 'VPNDetection->new: base_url must be an http or https URL';
 
 my $origin = VPNDetectionTest::Origin->new(sub {
     my ($c) = @_;
@@ -73,6 +75,14 @@ subtest 'a login, or an @ written as %40, is taken' => sub {
     ) {
         is(refusal($base), '', "$base: taken");
     }
+};
+
+subtest 'a port past 65535' => sub {
+    sends_nothing('http://127.0.0.1:' . ($port + 65536), $URL, 'the origin plus 65536');
+    for my $base ('https://proxy.example.test:65536', 'http://[::1]:70000', 'http://127.0.0.1:99999999999999999999') {
+        is(refusal($base), $URL, "$base: refused");
+    }
+    is(refusal('http://127.0.0.1:65535'), '', '65535 is taken');
 };
 
 done_testing();
