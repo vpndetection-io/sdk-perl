@@ -107,6 +107,23 @@ subtest 'a refusal of options repeats no value given as a name' => sub {
     like($@, qr/unknown option\(s\): baseUrl concurency at /, 'a misspelled name is still said');
 };
 
+subtest 'a refusal of a format repeats no key given as one' => sub {
+    my $key = 'mk_0123abcd_' . 'Zt9-' x 8;
+    my $db = VPNDetection->new(base_url => $origin->url, api_key => $key, retries => 0)->database;
+    my @calls = (
+        [checksums => sub { $db->checksums('vpn_ip_v1', $key) }],
+        [download_url => sub { $db->download_url('vpn_ip_v1', $key) }],
+        [download => sub { $db->download('vpn_ip_v1', $key, '/nonexistent/file') }],
+        [download_bytes => sub { $db->download_bytes('vpn_ip_v1', $key) }],
+    );
+    for my $call (@calls) {
+        my ($name, $run) = @$call;
+        ok(!eval { $run->(); 1 }, "$name: refused");
+        like($@, qr/the format given is not a published format; expected one of csvgz, mmdb/, "$name: as a format");
+        is(index($@, $key), -1, "$name: and the key is not said");
+    }
+};
+
 subtest 'a copy of a client still works' => sub {
     my $client = VPNDetection->new(base_url => $with_login, api_key => $KEY, retries => 0);
     my $copy = eval { Storable::dclone($client) };
